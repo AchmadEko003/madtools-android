@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MadTools</string>
+    <string name="local_processing_active">Pemrosesan lokal aktif</string>
+    <string name="offline_privacy_badge">100% Offline &amp; Privat — Tanpa Internet</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Beranda</string>
+    <string name="nav_tools">Alat</string>
+    <string name="nav_files">File</string>
+
+    <!-- Home Screen -->
+    <string name="home_start_title">Mulai Bekerja</string>
+    <string name="home_start_subtitle">Pilih dokumen atau pindai langsung di perangkat Anda.</string>
+    <string name="action_pick_file">+ Pilih File</string>
+    <string name="action_scan">Pindai</string>
+    <string name="section_quick_shortcuts">Akses Cepat</string>
+    <string name="action_all_tools">Semua (38)</string>
+    <string name="section_recent_files">Terakhir Diproses</string>
+    <string name="empty_recent_files">Belum ada file yang diproses. Pilih file atau alat untuk memulai.</string>
+
+    <!-- Tools Screen -->
+    <string name="search_tools_hint">Cari 38 alat PDF &amp; dokumen...</string>
+    <string name="no_tools_found">Alat tidak ditemukan</string>
+
+    <!-- Categories -->
+    <string name="cat_organize">Organisasi Halaman</string>
+    <string name="cat_edit_form">Edit &amp; Formulir</string>
+    <string name="cat_convert">Konversi</string>
+    <string name="cat_images">Gambar</string>
+    <string name="cat_security">Keamanan &amp; Kompresi</string>
+    <string name="cat_markdown">Markdown</string>
+
+    <!-- Files & Settings -->
+    <string name="files_title">File Lokal</string>
+    <string name="files_folder_hint">Disimpan di Documents/MadTools/</string>
+    <string name="files_empty">Belum ada file tersimpan di Documents/MadTools/.</string>
+    <string name="settings_title">Setelan Ringkas</string>
+    <string name="settings_language">Bahasa</string>
+    <string name="settings_theme">Tema</string>
+    <string name="theme_system">Sistem</string>
+    <string name="theme_light">Terang</string>
+    <string name="theme_dark">Gelap</string>
+    <string name="settings_ram_guard">RAM Guard (&gt; 50 MB)</string>
+    <string name="settings_ram_guard_desc">Tampilkan peringatan sebelum memproses file berukuran besar.</string>
+    <string name="settings_privacy_info">Semua pemrosesan berjalan 100% di perangkat tanpa izin internet.</string>
+
+    <!-- Bottom Sheet & File Actions -->
+    <string name="action_open">Buka</string>
+    <string name="action_share">Bagikan</string>
+    <string name="action_compress">Kompres</string>
+    <string name="action_sign">Tanda Tangan</string>
+    <string name="action_merge">Gabung</string>
+    <string name="action_protect">Kunci Password</string>
+
+    <!-- Workspace States -->
+    <string name="ws_empty_title">Pilih file untuk memulai</string>
+    <string name="ws_empty_desc">Semua file diproses secara lokal dan aman di perangkat Anda.</string>
+    <string name="ws_processing">Memproses secara lokal...</string>
+    <string name="ws_success_title">Selesai Diproses</string>
+    <string name="ws_error_title">Gagal Memproses</string>
+    <string name="ws_retry">Coba Lagi</string>
+    <string name="ws_process_now">Proses Sekarang</string>
+    <string name="ws_add_more_files">+ Tambah File</string>
+    <string name="ws_ram_guard_warning">Ukuran file melebihi 50 MB. Pemrosesan lokal mungkin memakan waktu dan memori lebih besar.</string>
+    <string name="ws_copy_markdown">Salin</string>
+    <string name="ws_save_markdown">Simpan .md</string>
+    <string name="ws_copied_toast">Teks Markdown disalin</string>
+
+    <!-- 38 Tools -->
+    <!-- 1. Organisasi Halaman (8) -->
+    <string name="tool_merge_pdf">Gabung PDF</string>
+    <string name="tool_merge_pdf_desc">Satukan beberapa PDF menjadi satu dokumen</string>
+    <string name="tool_split_pdf">Pisah PDF</string>
+    <string name="tool_split_pdf_desc">Pisahkan halaman menjadi PDF atau arsip ZIP</string>
+    <string name="tool_delete_pages">Hapus Halaman</string>
+    <string name="tool_delete_pages_desc">Buang halaman yang tidak diperlukan</string>
+    <string name="tool_extract_pages">Ekstrak Halaman</string>
+    <string name="tool_extract_pages_desc">Ambil halaman tertentu ke PDF baru</string>
+    <string name="tool_reorder_pages">Atur Ulang</string>
+    <string name="tool_reorder_pages_desc">Ubah urutan halaman PDF dengan mudah</string>
+    <string name="tool_rotate_pdf">Putar PDF</string>
+    <string name="tool_rotate_pdf_desc">Putar halaman 90°, 180°, atau 270°</string>
+    <string name="tool_page_numbers">Nomor Halaman</string>
+    <string name="tool_page_numbers_desc">Tambahkan penomoran di footer halaman</string>
+    <string name="tool_page_layout">Tata Halaman</string>
+    <string name="tool_page_layout_desc">N-up 2x1, A4, crop margin, atau bagi 2</string>
+
+    <!-- 2. Edit & Formulir (7) -->
+    <string name="tool_sign_pdf">Tanda Tangan</string>
+    <string name="tool_sign_pdf_desc">Bubuhkan tanda tangan digital di halaman</string>
+    <string name="tool_watermark_pdf">Watermark</string>
+    <string name="tool_watermark_pdf_desc">Tambahkan teks watermark diagonal</string>
+    <string name="tool_redact_pdf">Redaksi PDF</string>
+    <string name="tool_redact_pdf_desc">Tutup permanen area sensitif pada PDF</string>
+    <string name="tool_fill_form">Isi Formulir</string>
+    <string name="tool_fill_form_desc">Isi kolom formulir AcroForm secara lokal</string>
+    <string name="tool_create_form">Buat Formulir</string>
+    <string name="tool_create_form_desc">Tambahkan kolom teks interaktif pada PDF</string>
+    <string name="tool_edit_text">Edit Teks</string>
+    <string name="tool_edit_text_desc">Cari dan ganti teks di dalam PDF</string>
+    <string name="tool_edit_metadata">Metadata</string>
+    <string name="tool_edit_metadata_desc">Ubah atau hapus informasi metadata PDF</string>
+
+    <!-- 3. Konversi (7) -->
+    <string name="tool_pdf_to_word">PDF ke Word</string>
+    <string name="tool_pdf_to_word_desc">Ekspor PDF menjadi dokumen .docx</string>
+    <string name="tool_word_to_pdf">Word ke PDF</string>
+    <string name="tool_word_to_pdf_desc">Konversi file .docx ke PDF</string>
+    <string name="tool_pdf_to_excel">PDF ke Excel</string>
+    <string name="tool_pdf_to_excel_desc">Ekspor tabel dan teks PDF ke .xlsx</string>
+    <string name="tool_excel_to_pdf">Excel ke PDF</string>
+    <string name="tool_excel_to_pdf_desc">Konversi spreadsheet .xlsx ke PDF</string>
+    <string name="tool_pdf_to_ppt">PDF ke PPT</string>
+    <string name="tool_pdf_to_ppt_desc">Ubah halaman PDF menjadi slide .pptx</string>
+    <string name="tool_ppt_to_pdf">PPT ke PDF</string>
+    <string name="tool_ppt_to_pdf_desc">Konversi presentasi .pptx ke PDF</string>
+    <string name="tool_web_to_pdf">Web ke PDF</string>
+    <string name="tool_web_to_pdf_desc">Render HTML atau file .html menjadi PDF</string>
+
+    <!-- 4. Gambar (4) -->
+    <string name="tool_images_to_pdf">Gambar ke PDF</string>
+    <string name="tool_images_to_pdf_desc">Gabungkan foto atau pindaian ke PDF</string>
+    <string name="tool_pdf_to_images">PDF ke Gambar</string>
+    <string name="tool_pdf_to_images_desc">Simpan halaman PDF ke PNG, JPEG, atau WebP</string>
+    <string name="tool_extract_images">Ekstrak Gambar</string>
+    <string name="tool_extract_images_desc">Ambil semua gambar tertanam dari PDF</string>
+    <string name="tool_replace_image">Ganti Gambar</string>
+    <string name="tool_replace_image_desc">Tukar gambar di dalam halaman PDF</string>
+
+    <!-- 5. Keamanan & Kompresi (5) -->
+    <string name="tool_compress_pdf">Kompres PDF</string>
+    <string name="tool_compress_pdf_desc">Kecilkan ukuran file dengan 3 preset</string>
+    <string name="tool_protect_pdf">Lindungi PDF</string>
+    <string name="tool_protect_pdf_desc">Enkripsi PDF dengan password AES-256</string>
+    <string name="tool_unlock_pdf">Buka Kunci</string>
+    <string name="tool_unlock_pdf_desc">Hapus proteksi password dari PDF</string>
+    <string name="tool_repair_pdf">Perbaiki PDF</string>
+    <string name="tool_repair_pdf_desc">Pulihkan struktur dan tabel xref PDF</string>
+    <string name="tool_compare_pdf">Bandingkan PDF</string>
+    <string name="tool_compare_pdf_desc">Bandingkan isi dua versi PDF</string>
+
+    <!-- 6. Markdown (7) -->
+    <string name="tool_pdf_to_md">PDF ke Markdown</string>
+    <string name="tool_pdf_to_md_desc">Ekstrak isi PDF ke format .md</string>
+    <string name="tool_word_to_md">Word ke Markdown</string>
+    <string name="tool_word_to_md_desc">Konversi .docx menjadi teks Markdown</string>
+    <string name="tool_excel_to_md">Excel ke Markdown</string>
+    <string name="tool_excel_to_md_desc">Ubah sheet .xlsx menjadi tabel Markdown</string>
+    <string name="tool_ppt_to_md">PPT ke Markdown</string>
+    <string name="tool_ppt_to_md_desc">Ekstrak teks slide .pptx ke Markdown</string>
+    <string name="tool_image_to_md">Gambar ke Markdown</string>
+    <string name="tool_image_to_md_desc">OCR teks gambar offline ke Markdown</string>
+    <string name="tool_html_to_md">HTML ke Markdown</string>
+    <string name="tool_html_to_md_desc">Konversi dokumen HTML menjadi Markdown</string>
+    <string name="tool_epub_to_md">EPUB ke Markdown</string>
+    <string name="tool_epub_to_md_desc">Ekstrak buku .epub menjadi Markdown</string>
+</resources>

@@ -1,0 +1,437 @@
+package id.madko.madtools.engine
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import id.madko.madtools.data.FileRepository
+import id.madko.madtools.model.ToolId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+
+class ToolProcessor(
+    context: Context,
+    private val fileRepository: FileRepository
+) {
+    private val organizer = PdfOrganizerEngine()
+    private val security = PdfSecurityEngine()
+    private val imageEngine = PdfImageEngine()
+    val editForm = PdfEditFormEngine()
+    private val office = OfficeConverterEngine()
+    private val markdownOcr = MarkdownOcrEngine(context)
+    private val webToPdf = WebToPdfEngine(context)
+
+    suspend fun process(
+        toolId: ToolId,
+        files: List<File>,
+        options: ToolOptions,
+        onProgress: (Int, String) -> Unit = { _, _ -> }
+    ): ProcessOutcome = withContext(Dispatchers.Default) {
+        onProgress(15, "Preparing...")
+        val firstFile = files.firstOrNull()
+        val baseName = firstFile?.nameWithoutExtension ?: "document"
+
+        when (toolId) {
+            // 1. Organisasi Halaman (8)
+            ToolId.MERGE_PDF -> {
+                val tmp = fileRepository.createTempFile("merged", ".pdf")
+                withContext(Dispatchers.IO) { organizer.mergePdf(files, tmp) }
+                onProgress(90, "Saving...")
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_merged.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Merged ${files.size} PDF files")
+            }
+
+            ToolId.SPLIT_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val ext = if (options.splitAsZip) ".zip" else ".pdf"
+                val mime = if (options.splitAsZip) "application/zip" else "application/pdf"
+                val tmp = fileRepository.createTempFile("split", ext)
+                val summary = withContext(Dispatchers.IO) {
+                    organizer.splitPdf(
+                        input,
+                        options.selectedPageIndices,
+                        options.splitEveryNPages,
+                        options.splitAsZip,
+                        tmp,
+                        tmp.parentFile!!
+                    )
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_split$ext", mime)
+                ProcessOutcome(saved, saved.name, summary)
+            }
+
+            ToolId.DELETE_PAGES -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("deleted", ".pdf")
+                val kept = withContext(Dispatchers.IO) {
+                    organizer.deletePages(input, options.selectedPageIndices.toSet(), tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_edited.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Remaining pages: $kept")
+            }
+
+            ToolId.EXTRACT_PAGES -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("extracted", ".pdf")
+                val count = withContext(Dispatchers.IO) {
+                    organizer.extractPages(input, options.selectedPageIndices, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_extracted.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Extracted $count pages")
+            }
+
+            ToolId.REORDER_PAGES -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("reordered", ".pdf")
+                withContext(Dispatchers.IO) {
+                    organizer.reorderPages(input, options.pageOrder, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_reordered.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Pages reordered")
+            }
+
+            ToolId.ROTATE_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("rotated", ".pdf")
+                withContext(Dispatchers.IO) {
+                    organizer.rotatePdf(input, options.pageRotations, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_rotated.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Pages rotated")
+            }
+
+            ToolId.PAGE_NUMBERS -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("numbered", ".pdf")
+                withContext(Dispatchers.IO) {
+                    organizer.addPageNumbers(input, options.pageNumberAlignment, options.pageNumberStart, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_numbered.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Added page numbers")
+            }
+
+            ToolId.PAGE_LAYOUT -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("layout", ".pdf")
+                withContext(Dispatchers.IO) {
+                    organizer.applyPageLayout(input, options.layoutMode, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_layout.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Applied ${options.layoutMode.name} layout")
+            }
+
+            // 2. Edit & Formulir (7)
+            ToolId.SIGN_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val sigBmp = options.signatureBitmap ?: createFallbackSignatureBitmap()
+                val tmp = fileRepository.createTempFile("signed", ".pdf")
+                withContext(Dispatchers.IO) {
+                    editForm.signPdf(input, sigBmp, options.targetPageIndex, options.overlayBox, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_signed.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Signed on page ${options.targetPageIndex + 1}")
+            }
+
+            ToolId.WATERMARK_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("watermarked", ".pdf")
+                withContext(Dispatchers.IO) {
+                    editForm.watermarkPdf(input, options.watermarkText, options.watermarkOpacity, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_watermark.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Applied watermark '${options.watermarkText}'")
+            }
+
+            ToolId.REDACT_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("redacted", ".pdf")
+                withContext(Dispatchers.IO) {
+                    editForm.redactPdf(input, options.targetPageIndex, options.overlayBox, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_redacted.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Redacted area on page ${options.targetPageIndex + 1}")
+            }
+
+            ToolId.FILL_FORM -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("filled", ".pdf")
+                val updated = withContext(Dispatchers.IO) {
+                    editForm.fillForm(input, options.formFieldValues, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_filled.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Updated $updated form field(s)")
+            }
+
+            ToolId.CREATE_FORM -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("form", ".pdf")
+                withContext(Dispatchers.IO) {
+                    editForm.createFormField(input, options.formFieldName, options.targetPageIndex, options.overlayBox, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_form.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Added AcroForm field '${options.formFieldName}'")
+            }
+
+            ToolId.EDIT_TEXT -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("edited_text", ".pdf")
+                val matches = withContext(Dispatchers.IO) {
+                    editForm.editTextFindReplace(input, options.findText, options.replaceText, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_edited.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Replaced $matches occurrence(s)")
+            }
+
+            ToolId.EDIT_METADATA -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("metadata", ".pdf")
+                withContext(Dispatchers.IO) {
+                    editForm.editMetadata(
+                        input,
+                        options.metaTitle,
+                        options.metaAuthor,
+                        options.metaSubject,
+                        options.clearMetadata,
+                        tmp
+                    )
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_metadata.pdf", "application/pdf")
+                val msg = if (options.clearMetadata) "Metadata stripped" else "Metadata updated"
+                ProcessOutcome(saved, saved.name, msg)
+            }
+
+            // 3. Konversi (7)
+            ToolId.PDF_TO_WORD -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("word", ".docx")
+                val pages = withContext(Dispatchers.IO) { office.pdfToWord(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(
+                    tmp,
+                    "${baseName}.docx",
+                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                )
+                ProcessOutcome(saved, saved.name, "Converted $pages page(s) to Word (.docx)")
+            }
+
+            ToolId.WORD_TO_PDF -> {
+                val input = requireNotNull(firstFile) { "No Word file selected" }
+                val tmp = fileRepository.createTempFile("word_pdf", ".pdf")
+                withContext(Dispatchers.IO) { office.wordToPdf(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Converted .docx to PDF")
+            }
+
+            ToolId.PDF_TO_EXCEL -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("excel", ".xlsx")
+                val rows = withContext(Dispatchers.IO) { office.pdfToExcel(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(
+                    tmp,
+                    "${baseName}.xlsx",
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                )
+                ProcessOutcome(saved, saved.name, "Exported $rows row(s) to Excel (.xlsx)")
+            }
+
+            ToolId.EXCEL_TO_PDF -> {
+                val input = requireNotNull(firstFile) { "No Excel file selected" }
+                val tmp = fileRepository.createTempFile("excel_pdf", ".pdf")
+                withContext(Dispatchers.IO) { office.excelToPdf(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Converted .xlsx to PDF")
+            }
+
+            ToolId.PDF_TO_PPT -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("ppt", ".pptx")
+                val slides = withContext(Dispatchers.IO) { office.pdfToPpt(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(
+                    tmp,
+                    "${baseName}.pptx",
+                    "application/vnd.openxmlformats-officedocument.presentationml.presentation"
+                )
+                ProcessOutcome(saved, saved.name, "Exported $slides slide(s) to PowerPoint (.pptx)")
+            }
+
+            ToolId.PPT_TO_PDF -> {
+                val input = requireNotNull(firstFile) { "No PowerPoint file selected" }
+                val tmp = fileRepository.createTempFile("ppt_pdf", ".pdf")
+                withContext(Dispatchers.IO) { office.pptToPdf(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Converted .pptx to PDF")
+            }
+
+            ToolId.WEB_TO_PDF -> {
+                val html = if (firstFile != null && options.htmlContent.isBlank()) {
+                    withContext(Dispatchers.IO) { firstFile.readText(Charsets.UTF_8) }
+                } else {
+                    options.htmlContent
+                }
+                val tmp = fileRepository.createTempFile("web", ".pdf")
+                webToPdf.htmlToPdf(html, options.paperSize, tmp)
+                val outName = if (firstFile != null) "${baseName}.pdf" else "webpage_${System.currentTimeMillis() % 10000}.pdf"
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, outName, "application/pdf")
+                ProcessOutcome(saved, saved.name, "Rendered HTML to ${options.paperSize.name} PDF")
+            }
+
+            // 4. Gambar (4)
+            ToolId.IMAGES_TO_PDF -> {
+                val tmp = fileRepository.createTempFile("img_pdf", ".pdf")
+                withContext(Dispatchers.IO) { imageEngine.imagesToPdf(files, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_images.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Combined ${files.size} image(s) into PDF")
+            }
+
+            ToolId.PDF_TO_IMAGES -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("pages_img", ".zip")
+                val count = withContext(Dispatchers.IO) {
+                    imageEngine.pdfToImagesZip(input, options.imageExportFormat, tmp, tmp.parentFile!!)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_pages.zip", "application/zip")
+                ProcessOutcome(saved, saved.name, "Exported $count page(s) as ${options.imageExportFormat.name} ZIP")
+            }
+
+            ToolId.EXTRACT_IMAGES -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("extracted_img", ".zip")
+                val count = withContext(Dispatchers.IO) {
+                    imageEngine.extractImagesZip(input, options.imageExportFormat, tmp, tmp.parentFile!!)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_images.zip", "application/zip")
+                ProcessOutcome(saved, saved.name, "Extracted $count embedded image(s)")
+            }
+
+            ToolId.REPLACE_IMAGE -> {
+                val pdfFile = files.firstOrNull { it.extension.equals("pdf", true) } ?: files.first()
+                val imgFile = files.firstOrNull { !it.extension.equals("pdf", true) }
+                    ?: throw IllegalArgumentException("Please select both a PDF and a replacement image")
+                val tmp = fileRepository.createTempFile("replaced_img", ".pdf")
+                withContext(Dispatchers.IO) {
+                    imageEngine.replaceImage(pdfFile, imgFile, options.targetPageIndex, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${pdfFile.nameWithoutExtension}_img.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Replaced image on page ${options.targetPageIndex + 1}")
+            }
+
+            // 5. Keamanan & Kompresi (5)
+            ToolId.COMPRESS_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("compressed", ".pdf")
+                val (orig, comp) = withContext(Dispatchers.IO) {
+                    security.compressPdf(input, options.compressPreset, tmp)
+                }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_compressed.pdf", "application/pdf")
+                val origStr = FileRepository.formatFileSize(orig)
+                val compStr = FileRepository.formatFileSize(comp)
+                ProcessOutcome(saved, saved.name, "$origStr -> $compStr")
+            }
+
+            ToolId.PROTECT_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("protected", ".pdf")
+                withContext(Dispatchers.IO) { security.protectPdf(input, options.password, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_protected.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Encrypted with AES-256")
+            }
+
+            ToolId.UNLOCK_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("unlocked", ".pdf")
+                withContext(Dispatchers.IO) { security.unlockPdf(input, options.password, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_unlocked.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Password protection removed")
+            }
+
+            ToolId.REPAIR_PDF -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val tmp = fileRepository.createTempFile("repaired", ".pdf")
+                val pages = withContext(Dispatchers.IO) { security.repairPdf(input, tmp) }
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_repaired.pdf", "application/pdf")
+                ProcessOutcome(saved, saved.name, "Rebuilt xref table ($pages pages recovered)")
+            }
+
+            ToolId.COMPARE_PDF -> {
+                require(files.size >= 2) { "Select 2 PDF files to compare" }
+                val diff = withContext(Dispatchers.IO) { security.comparePdf(files[0], files[1]) }
+                val tmp = fileRepository.createTempFile("diff", ".txt")
+                tmp.writeText(diff, Charsets.UTF_8)
+                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_compare.txt", "text/plain")
+                ProcessOutcome(saved, saved.name, "Comparison complete", diffText = diff)
+            }
+
+            // 6. Markdown (7)
+            ToolId.PDF_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No PDF file selected" }
+                val md = withContext(Dispatchers.IO) { markdownOcr.pdfToMarkdown(input) }
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.WORD_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No Word file selected" }
+                val md = withContext(Dispatchers.IO) { office.wordToMarkdown(input) }
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.EXCEL_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No Excel file selected" }
+                val md = withContext(Dispatchers.IO) { office.excelToMarkdown(input) }
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.PPT_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No PowerPoint file selected" }
+                val md = withContext(Dispatchers.IO) { office.pptToMarkdown(input) }
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.IMAGE_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No image selected" }
+                val md = markdownOcr.imageToMarkdown(input)
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.HTML_TO_MD -> {
+                val md = if (firstFile != null) {
+                    withContext(Dispatchers.IO) { markdownOcr.htmlFileToMarkdown(firstFile) }
+                } else {
+                    markdownOcr.htmlToMarkdown(options.htmlContent)
+                }
+                saveMarkdownOutcome(baseName, md)
+            }
+
+            ToolId.EPUB_TO_MD -> {
+                val input = requireNotNull(firstFile) { "No EPUB file selected" }
+                val md = withContext(Dispatchers.IO) { markdownOcr.epubToMarkdown(input) }
+                saveMarkdownOutcome(baseName, md)
+            }
+        }
+    }
+
+    private suspend fun saveMarkdownOutcome(baseName: String, md: String): ProcessOutcome {
+        val tmp = fileRepository.createTempFile("md", ".md")
+        withContext(Dispatchers.IO) { tmp.writeText(md, Charsets.UTF_8) }
+        val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}.md", "text/markdown")
+        return ProcessOutcome(
+            outputFile = saved,
+            outputFileName = saved.name,
+            summary = "Generated Markdown (${md.length} chars)",
+            markdownText = md
+        )
+    }
+
+    private fun createFallbackSignatureBitmap(): Bitmap {
+        val bmp = Bitmap.createBitmap(400, 140, Bitmap.Config.ARGB_8888)
+        bmp.eraseColor(Color.TRANSPARENT)
+        val canvas = Canvas(bmp)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.BLACK
+            textSize = 48f
+            isFakeBoldText = true
+        }
+        canvas.drawText("Signed", 40f, 85f, paint)
+        return bmp
+    }
+}

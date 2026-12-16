@@ -1,0 +1,158 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MadTools</string>
+    <string name="local_processing_active">Local processing active</string>
+    <string name="offline_privacy_badge">100% Offline &amp; Private — No Internet</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_files">Files</string>
+
+    <!-- Home Screen -->
+    <string name="home_start_title">Start Working</string>
+    <string name="home_start_subtitle">Pick a document or scan directly on your device.</string>
+    <string name="action_pick_file">+ Pick File</string>
+    <string name="action_scan">Scan</string>
+    <string name="section_quick_shortcuts">Quick Shortcuts</string>
+    <string name="action_all_tools">All (38)</string>
+    <string name="section_recent_files">Recently Processed</string>
+    <string name="empty_recent_files">No processed files yet. Pick a file or tool to get started.</string>
+
+    <!-- Tools Screen -->
+    <string name="search_tools_hint">Search 38 PDF &amp; document tools...</string>
+    <string name="no_tools_found">No matching tools found</string>
+
+    <!-- Categories -->
+    <string name="cat_organize">Page Organization</string>
+    <string name="cat_edit_form">Edit &amp; Forms</string>
+    <string name="cat_convert">Convert</string>
+    <string name="cat_images">Images</string>
+    <string name="cat_security">Security &amp; Compression</string>
+    <string name="cat_markdown">Markdown</string>
+
+    <!-- Files & Settings -->
+    <string name="files_title">Local Files</string>
+    <string name="files_folder_hint">Saved in Documents/MadTools/</string>
+    <string name="files_empty">No saved files in Documents/MadTools/ yet.</string>
+    <string name="settings_title">Quick Settings</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_theme">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_ram_guard">RAM Guard (&gt; 50 MB)</string>
+    <string name="settings_ram_guard_desc">Show a warning before processing large files.</string>
+    <string name="settings_privacy_info">All processing runs 100% on-device with no internet permission.</string>
+
+    <!-- Bottom Sheet & File Actions -->
+    <string name="action_open">Open</string>
+    <string name="action_share">Share</string>
+    <string name="action_compress">Compress</string>
+    <string name="action_sign">Sign</string>
+    <string name="action_merge">Merge</string>
+    <string name="action_protect">Lock Password</string>
+
+    <!-- Workspace States -->
+    <string name="ws_empty_title">Pick a file to start</string>
+    <string name="ws_empty_desc">All files are processed locally and privately on your device.</string>
+    <string name="ws_processing">Processing locally...</string>
+    <string name="ws_success_title">Processing Complete</string>
+    <string name="ws_error_title">Processing Failed</string>
+    <string name="ws_retry">Retry</string>
+    <string name="ws_process_now">Process Now</string>
+    <string name="ws_add_more_files">+ Add File</string>
+    <string name="ws_ram_guard_warning">File size exceeds 50 MB. Local processing may require more time and memory.</string>
+    <string name="ws_copy_markdown">Copy</string>
+    <string name="ws_save_markdown">Save .md</string>
+    <string name="ws_copied_toast">Markdown text copied</string>
+
+    <!-- 38 Tools -->
+    <!-- 1. Page Organization (8) -->
+    <string name="tool_merge_pdf">Merge PDF</string>
+    <string name="tool_merge_pdf_desc">Combine multiple PDFs into one document</string>
+    <string name="tool_split_pdf">Split PDF</string>
+    <string name="tool_split_pdf_desc">Split pages into a PDF or ZIP archive</string>
+    <string name="tool_delete_pages">Delete Pages</string>
+    <string name="tool_delete_pages_desc">Remove unwanted pages from PDF</string>
+    <string name="tool_extract_pages">Extract Pages</string>
+    <string name="tool_extract_pages_desc">Extract selected pages to a new PDF</string>
+    <string name="tool_reorder_pages">Reorder Pages</string>
+    <string name="tool_reorder_pages_desc">Rearrange PDF page order easily</string>
+    <string name="tool_rotate_pdf">Rotate PDF</string>
+    <string name="tool_rotate_pdf_desc">Rotate pages 90°, 180°, or 270°</string>
+    <string name="tool_page_numbers">Page Numbers</string>
+    <string name="tool_page_numbers_desc">Add page numbering to page footers</string>
+    <string name="tool_page_layout">Page Layout</string>
+    <string name="tool_page_layout_desc">N-up 2x1, A4, crop margins, or split in half</string>
+
+    <!-- 2. Edit & Forms (7) -->
+    <string name="tool_sign_pdf">Sign PDF</string>
+    <string name="tool_sign_pdf_desc">Place a handwritten signature on a page</string>
+    <string name="tool_watermark_pdf">Watermark</string>
+    <string name="tool_watermark_pdf_desc">Add diagonal watermark text</string>
+    <string name="tool_redact_pdf">Redact PDF</string>
+    <string name="tool_redact_pdf_desc">Permanently black out sensitive areas</string>
+    <string name="tool_fill_form">Fill Form</string>
+    <string name="tool_fill_form_desc">Fill AcroForm fields locally</string>
+    <string name="tool_create_form">Create Form</string>
+    <string name="tool_create_form_desc">Add interactive text fields to PDF</string>
+    <string name="tool_edit_text">Edit Text</string>
+    <string name="tool_edit_text_desc">Find and replace text inside PDF</string>
+    <string name="tool_edit_metadata">Metadata</string>
+    <string name="tool_edit_metadata_desc">Edit or strip PDF metadata fields</string>
+
+    <!-- 3. Convert (7) -->
+    <string name="tool_pdf_to_word">PDF to Word</string>
+    <string name="tool_pdf_to_word_desc">Export PDF to a .docx document</string>
+    <string name="tool_word_to_pdf">Word to PDF</string>
+    <string name="tool_word_to_pdf_desc">Convert .docx files to PDF</string>
+    <string name="tool_pdf_to_excel">PDF to Excel</string>
+    <string name="tool_pdf_to_excel_desc">Export PDF tables and text to .xlsx</string>
+    <string name="tool_excel_to_pdf">Excel to PDF</string>
+    <string name="tool_excel_to_pdf_desc">Convert .xlsx spreadsheets to PDF</string>
+    <string name="tool_pdf_to_ppt">PDF to PPT</string>
+    <string name="tool_pdf_to_ppt_desc">Turn PDF pages into .pptx slides</string>
+    <string name="tool_ppt_to_pdf">PPT to PDF</string>
+    <string name="tool_ppt_to_pdf_desc">Convert .pptx presentations to PDF</string>
+    <string name="tool_web_to_pdf">Web to PDF</string>
+    <string name="tool_web_to_pdf_desc">Render HTML or .html files to PDF</string>
+
+    <!-- 4. Images (4) -->
+    <string name="tool_images_to_pdf">Images to PDF</string>
+    <string name="tool_images_to_pdf_desc">Combine photos or scans into PDF</string>
+    <string name="tool_pdf_to_images">PDF to Images</string>
+    <string name="tool_pdf_to_images_desc">Save PDF pages as PNG, JPEG, or WebP</string>
+    <string name="tool_extract_images">Extract Images</string>
+    <string name="tool_extract_images_desc">Extract all embedded images from PDF</string>
+    <string name="tool_replace_image">Replace Image</string>
+    <string name="tool_replace_image_desc">Swap an image inside a PDF page</string>
+
+    <!-- 5. Security & Compression (5) -->
+    <string name="tool_compress_pdf">Compress PDF</string>
+    <string name="tool_compress_pdf_desc">Reduce file size with 3 presets</string>
+    <string name="tool_protect_pdf">Protect PDF</string>
+    <string name="tool_protect_pdf_desc">Encrypt PDF with AES-256 password</string>
+    <string name="tool_unlock_pdf">Unlock PDF</string>
+    <string name="tool_unlock_pdf_desc">Remove password protection from PDF</string>
+    <string name="tool_repair_pdf">Repair PDF</string>
+    <string name="tool_repair_pdf_desc">Recover PDF structure and xref table</string>
+    <string name="tool_compare_pdf">Compare PDF</string>
+    <string name="tool_compare_pdf_desc">Compare two PDF document versions</string>
+
+    <!-- 6. Markdown (7) -->
+    <string name="tool_pdf_to_md">PDF to Markdown</string>
+    <string name="tool_pdf_to_md_desc">Extract PDF content to .md format</string>
+    <string name="tool_word_to_md">Word to Markdown</string>
+    <string name="tool_word_to_md_desc">Convert .docx into Markdown text</string>
+    <string name="tool_excel_to_md">Excel to Markdown</string>
+    <string name="tool_excel_to_md_desc">Turn .xlsx sheets into Markdown tables</string>
+    <string name="tool_ppt_to_md">PPT to Markdown</string>
+    <string name="tool_ppt_to_md_desc">Extract .pptx slide text to Markdown</string>
+    <string name="tool_image_to_md">Image to Markdown</string>
+    <string name="tool_image_to_md_desc">Offline OCR image text to Markdown</string>
+    <string name="tool_html_to_md">HTML to Markdown</string>
+    <string name="tool_html_to_md_desc">Convert HTML documents to Markdown</string>
+    <string name="tool_epub_to_md">EPUB to Markdown</string>
+    <string name="tool_epub_to_md_desc">Extract .epub books into Markdown</string>
+</resources>

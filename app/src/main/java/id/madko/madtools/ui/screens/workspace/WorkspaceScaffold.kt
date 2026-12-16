@@ -1,0 +1,564 @@
+package id.madko.madtools.ui.screens.workspace
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import id.madko.madtools.R
+import id.madko.madtools.data.FileRepository
+import id.madko.madtools.model.ToolCatalog
+import id.madko.madtools.model.ToolId
+import id.madko.madtools.model.WorkspaceState
+import id.madko.madtools.model.WorkspaceTemplate
+import id.madko.madtools.ui.screens.workspace.templates.CompareImagesTemplate
+import id.madko.madtools.ui.screens.workspace.templates.CompressTemplate
+import id.madko.madtools.ui.screens.workspace.templates.ConversionMarkdownTemplate
+import id.madko.madtools.ui.screens.workspace.templates.FormTextTemplate
+import id.madko.madtools.ui.screens.workspace.templates.InteractiveCanvasTemplate
+import id.madko.madtools.ui.screens.workspace.templates.LayoutSettingsTemplate
+import id.madko.madtools.ui.screens.workspace.templates.PageGridTemplate
+import java.io.File
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun WorkspaceScreen(
+    toolId: ToolId,
+    viewModel: WorkspaceViewModel,
+    onBack: () -> Unit,
+    onOpenOutputFile: (File, String) -> Unit,
+    onShareOutputFile: (File, String) -> Unit
+) {
+    val tool = ToolCatalog.get(toolId)
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    val options by viewModel.options.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val singlePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) viewModel.onUrisPicked(listOf(uri), append = false)
+    }
+
+    val multiPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments()
+    ) { uris ->
+        if (uris.isNotEmpty()) viewModel.onUrisPicked(uris, append = true)
+    }
+
+    val launchPicker: (Boolean) -> Unit = { append ->
+        val mimes = tool.acceptedMimeTypes.toTypedArray()
+        if (tool.allowMultipleFiles || append) {
+            multiPicker.launch(mimes)
+        } else {
+            singlePicker.launch(mimes)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            text = stringResource(tool.titleRes),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(tool.descRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            )
+        },
+        containerColor = MaterialTheme.colorScheme.background
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (val s = state) {
+                is WorkspaceState.Empty -> {
+                    if (toolId == ToolId.WEB_TO_PDF || toolId == ToolId.HTML_TO_MD) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            ConversionMarkdownTemplate(
+                                toolId = toolId,
+                                files = emptyList(),
+                                options = options,
+                                onUpdateOptions = viewModel::updateOptions,
+                                modifier = Modifier.weight(1f)
+                            )
+                            WorkspaceBottomBar(
+                                onPickFile = { launchPicker(false) },
+                                onProcess = { viewModel.processNow() },
+                                showPickButton = true
+                            )
+                        }
+                    } else {
+                        EmptyWorkspaceView(
+                            onPickClick = { launchPicker(false) }
+                        )
+                    }
+                }
+
+                is WorkspaceState.Ready -> {
+                    Column(modifier = Modifier.fillMaxSize()) {
+                        if (s.showRamGuardWarning) {
+                            RamGuardBanner()
+                        }
+                        Box(modifier = Modifier.weight(1f)) {
+                            when (tool.template) {
+                                WorkspaceTemplate.PAGE_GRID -> PageGridTemplate(
+                                    toolId = toolId,
+                                    files = s.files,
+                                    options = options,
+                                    previewRepository = viewModel.previewRepository,
+                                    onUpdateOptions = viewModel::updateOptions,
+                                    onAddMoreFiles = { launchPicker(true) }
+                                )
+
+                                WorkspaceTemplate.COMPRESS -> CompressTemplate(
+                                    files = s.files,
+                                    options = options,
+                                    previewRepository = viewModel.previewRepository,
+                                    onUpdateOptions = viewModel::updateOptions
+                                )
+
+                                WorkspaceTemplate.INTERACTIVE_CANVAS -> InteractiveCanvasTemplate(
+                                    toolId = toolId,
+                                    files = s.files,
+                                    options = options,
+                                    previewRepository = viewModel.previewRepository,
+                                    onUpdateOptions = viewModel::updateOptions
+                                )
+
+                                WorkspaceTemplate.LAYOUT_SETTINGS -> LayoutSettingsTemplate(
+                                    toolId = toolId,
+                                    options = options,
+                                    onUpdateOptions = viewModel::updateOptions
+                                )
+
+                                WorkspaceTemplate.FORM_TEXT -> FormTextTemplate(
+                                    toolId = toolId,
+                                    files = s.files,
+                                    options = options,
+                                    onUpdateOptions = viewModel::updateOptions
+                                )
+
+                                WorkspaceTemplate.COMPARE_IMAGES -> CompareImagesTemplate(
+                                    toolId = toolId,
+                                    files = s.files,
+                                    options = options,
+                                    previewRepository = viewModel.previewRepository,
+                                    onUpdateOptions = viewModel::updateOptions,
+                                    onAddMoreFiles = { launchPicker(true) }
+                                )
+
+                                WorkspaceTemplate.CONVERSION_MARKDOWN -> ConversionMarkdownTemplate(
+                                    toolId = toolId,
+                                    files = s.files,
+                                    options = options,
+                                    onUpdateOptions = viewModel::updateOptions
+                                )
+                            }
+                        }
+
+                        Surface(
+                            color = MaterialTheme.colorScheme.surface,
+                            tonalElevation = 2.dp
+                        ) {
+                            Button(
+                                onClick = { viewModel.processNow() },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp)
+                                    .height(50.dp),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.ws_process_now),
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                is WorkspaceState.Processing -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ws_processing),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(16.dp))
+                        LinearProgressIndicator(
+                            progress = { s.progress.coerceIn(0.05f, 1f) },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        if (s.statusMessage.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = s.statusMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+
+                is WorkspaceState.Success -> {
+                    SuccessWorkspaceView(
+                        state = s,
+                        onOpen = {
+                            val file = s.outputFile ?: return@SuccessWorkspaceView
+                            onOpenOutputFile(file, FileRepository.guessMimeType(file.name))
+                        },
+                        onShare = {
+                            val file = s.outputFile ?: return@SuccessWorkspaceView
+                            onShareOutputFile(file, FileRepository.guessMimeType(file.name))
+                        },
+                        onCopyMarkdown = { md ->
+                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("Markdown", md))
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.ws_copied_toast),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        onProcessAnother = { viewModel.resetToReady() }
+                    )
+                }
+
+                is WorkspaceState.Error -> {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(32.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.size(48.dp)
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Text(
+                            text = stringResource(R.string.ws_error_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Spacer(modifier = Modifier.height(6.dp))
+                        Text(
+                            text = s.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(20.dp))
+                        Button(onClick = { viewModel.resetToReady() }) {
+                            Text(stringResource(R.string.ws_retry))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyWorkspaceView(onPickClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.FolderOpen,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(54.dp)
+        )
+        Spacer(modifier = Modifier.height(14.dp))
+        Text(
+            text = stringResource(R.string.ws_empty_title),
+            style = MaterialTheme.typography.titleMedium,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = stringResource(R.string.ws_empty_desc),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(22.dp))
+        Button(
+            onClick = onPickClick,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.height(48.dp)
+        ) {
+            Text(stringResource(R.string.action_pick_file))
+        }
+    }
+}
+
+@Composable
+private fun RamGuardBanner() {
+    Surface(
+        color = MaterialTheme.colorScheme.errorContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WarningAmber,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Text(
+                text = stringResource(R.string.ws_ram_guard_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceBottomBar(
+    onPickFile: () -> Unit,
+    onProcess: () -> Unit,
+    showPickButton: Boolean
+) {
+    Surface(color = MaterialTheme.colorScheme.surface) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            if (showPickButton) {
+                OutlinedButton(
+                    onClick = onPickFile,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(stringResource(R.string.action_pick_file))
+                }
+            }
+            Button(
+                onClick = onProcess,
+                modifier = Modifier
+                    .weight(1.2f)
+                    .height(48.dp),
+                shape = RoundedCornerShape(14.dp)
+            ) {
+                Text(stringResource(R.string.ws_process_now))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SuccessWorkspaceView(
+    state: WorkspaceState.Success,
+    onOpen: () -> Unit,
+    onShare: () -> Unit,
+    onCopyMarkdown: (String) -> Unit,
+    onProcessAnother: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Card(
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.CheckCircle,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(48.dp)
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = stringResource(R.string.ws_success_title),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = state.outputFileName,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium
+                )
+                Text(
+                    text = "${state.summary} • ${FileRepository.formatFileSize(state.outputSizeBytes)}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Spacer(modifier = Modifier.height(18.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onOpen,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Outlined.OpenInNew, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_open))
+                    }
+                    FilledTonalButton(
+                        onClick = onShare,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp)
+                    ) {
+                        Icon(Icons.Outlined.Share, null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.action_share))
+                    }
+                }
+            }
+        }
+
+        val previewText = state.markdownText ?: state.diffText
+        if (!previewText.isNullOrBlank()) {
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (state.markdownText != null) "Markdown (.md)" else "Diff",
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        OutlinedButton(onClick = { onCopyMarkdown(previewText) }) {
+                            Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(stringResource(R.string.ws_copy_markdown))
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = previewText.take(4000),
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(12.dp))
+                            .padding(12.dp)
+                    )
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onProcessAnother,
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp)
+        ) {
+            Text(stringResource(R.string.ws_retry))
+        }
+    }
+}
