@@ -209,10 +209,12 @@ fun WorkspaceFormSheet(
                                     contentDescription = "Watermark Preview",
                                     contentScale = ContentScale.Fit,
                                     modifier = Modifier
-                                        .size(84.dp)
+                                        .size(72.dp)
                                         .graphicsLayer {
                                             alpha = options.watermarkOpacity
                                             rotationZ = options.watermarkRotation
+                                            scaleX = options.watermarkScale
+                                            scaleY = options.watermarkScale
                                         }
                                 )
                             } else {
@@ -221,7 +223,11 @@ fun WorkspaceFormSheet(
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
                                     color = Color.Gray.copy(alpha = options.watermarkOpacity),
-                                    modifier = Modifier.rotate(options.watermarkRotation)
+                                    modifier = Modifier.graphicsLayer {
+                                        rotationZ = options.watermarkRotation
+                                        scaleX = options.watermarkScale
+                                        scaleY = options.watermarkScale
+                                    }
                                 )
                             }
                         }
@@ -261,6 +267,16 @@ fun WorkspaceFormSheet(
                                 Text(if (options.watermarkBitmap == null) "Pilih Gambar Watermark" else "Ganti Gambar Watermark")
                             }
                         }
+
+                        Text(
+                            text = "Ukuran: ${(options.watermarkScale * 100).roundToInt()}%",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Slider(
+                            value = options.watermarkScale,
+                            onValueChange = { s -> onUpdateOptions { it.copy(watermarkScale = s) } },
+                            valueRange = 0.4f..2.0f
+                        )
 
                         Text(
                             text = "Rotasi: ${options.watermarkRotation.roundToInt()}°",

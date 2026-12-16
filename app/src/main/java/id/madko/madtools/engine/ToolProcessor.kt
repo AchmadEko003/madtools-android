@@ -145,7 +145,7 @@ class ToolProcessor(
                         watermarkBitmap = options.watermarkBitmap,
                         opacity = options.watermarkOpacity,
                         rotationDegrees = options.watermarkRotation,
-                        box = options.overlayBox,
+                        scale = options.watermarkScale,
                         outputFile = tmp
                     )
                 }

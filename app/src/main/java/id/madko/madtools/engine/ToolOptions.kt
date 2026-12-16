@@ -63,6 +63,7 @@ data class ToolOptions(
     val watermarkBitmap: Bitmap? = null,
     val watermarkOpacity: Float = 0.28f,
     val watermarkRotation: Float = 315f,
+    val watermarkScale: Float = 1.0f,
     val formFieldName: String = "field_1",
     val formFieldValues: Map<String, String> = emptyMap(),
 

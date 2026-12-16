@@ -59,13 +59,15 @@ class PdfEditFormEngine {
         watermarkBitmap: Bitmap?,
         opacity: Float,
         rotationDegrees: Float,
-        box: NormalizedBox,
+        scale: Float,
         outputFile: File
     ) {
         val label = text.ifBlank { "CONFIDENTIAL" }
         val rad = (-rotationDegrees.toDouble() * PI / 180.0).toFloat()
+        val safeScale = scale.coerceIn(0.3f, 2.5f)
         PDDocument.load(inputFile).use { doc ->
             val font = PDType1Font.HELVETICA_BOLD
+            val fontSize = 46f * safeScale
             val gs = PDExtendedGraphicsState().apply {
                 nonStrokingAlphaConstant = opacity.coerceIn(0.05f, 0.9f)
             }
@@ -78,12 +80,8 @@ class PdfEditFormEngine {
             for (i in 0 until doc.numberOfPages) {
                 val page = doc.getPage(i)
                 val mediaBox = page.mediaBox ?: PDRectangle.A4
-                val drawW = mediaBox.width * box.width.coerceIn(0.08f, 0.95f)
-                val drawH = mediaBox.height * box.height.coerceIn(0.05f, 0.95f)
-                val drawX = mediaBox.lowerLeftX + mediaBox.width * box.left.coerceIn(0f, 1f - box.width)
-                val drawY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
-                val cx = drawX + drawW / 2f
-                val cy = drawY + drawH / 2f
+                val cx = mediaBox.lowerLeftX + mediaBox.width / 2f
+                val cy = mediaBox.lowerLeftY + mediaBox.height / 2f
 
                 PDPageContentStream(
                     doc,
@@ -94,17 +92,14 @@ class PdfEditFormEngine {
                 ).use { cs ->
                     cs.saveGraphicsState()
                     cs.setGraphicsStateParameters(gs)
-                    if (pdWatermarkImg != null) {
+                    if (pdWatermarkImg != null && watermarkBitmap != null) {
+                        val drawW = mediaBox.width * 0.45f * safeScale
+                        val aspect = watermarkBitmap.height.toFloat() / watermarkBitmap.width.coerceAtLeast(1).toFloat()
+                        val drawH = drawW * aspect
                         cs.transform(Matrix.getTranslateInstance(cx, cy))
                         cs.transform(Matrix.getRotateInstance(rad.toDouble(), 0f, 0f))
                         cs.drawImage(pdWatermarkImg, -drawW / 2f, -drawH / 2f, drawW, drawH)
                     } else {
-                        val baseWidth = font.getStringWidth(label) / 1000f * 36f
-                        val fontSize = if (baseWidth > drawW && baseWidth > 0f) {
-                            (36f * (drawW / baseWidth)).coerceIn(10f, 72f)
-                        } else {
-                            36f
-                        }
                         val textW = font.getStringWidth(label) / 1000f * fontSize
                         val textH = fontSize * 0.72f
                         cs.setNonStrokingColor(120, 120, 120)

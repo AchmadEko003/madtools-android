@@ -65,6 +65,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
@@ -170,7 +171,43 @@ fun InteractiveCanvasTemplate(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM, ToolId.WATERMARK_PDF)) {
+                    if (toolId == ToolId.WATERMARK_PDF) {
+                        Box(
+                            modifier = Modifier.matchParentSize(),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val wmBmp = options.watermarkBitmap
+                            if (options.watermarkMode == WatermarkMode.IMAGE && wmBmp != null && !wmBmp.isRecycled) {
+                                Image(
+                                    bitmap = wmBmp.asImageBitmap(),
+                                    contentDescription = "Watermark",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .fillMaxWidth(0.45f)
+                                        .graphicsLayer {
+                                            alpha = options.watermarkOpacity
+                                            rotationZ = options.watermarkRotation
+                                            scaleX = options.watermarkScale
+                                            scaleY = options.watermarkScale
+                                        }
+                                )
+                            } else {
+                                Text(
+                                    text = options.watermarkText.ifBlank { "CONFIDENTIAL" },
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Gray.copy(alpha = options.watermarkOpacity),
+                                    modifier = Modifier.graphicsLayer {
+                                        rotationZ = options.watermarkRotation
+                                        scaleX = options.watermarkScale
+                                        scaleY = options.watermarkScale
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM)) {
                         val box = options.overlayBox
                         val leftPx = (box.left * canvasW).roundToInt()
                         val topPx = (box.top * canvasH).roundToInt()
@@ -187,7 +224,6 @@ fun InteractiveCanvasTemplate(
                                         ToolId.REDACT_PDF -> Color.Black.copy(alpha = 0.88f)
                                         ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                         ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
-                                        ToolId.WATERMARK_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.25f)
                                         else -> Color.Transparent
                                     }
                                 )
@@ -209,48 +245,23 @@ fun InteractiveCanvasTemplate(
                             contentAlignment = Alignment.Center
                         ) {
                             val sig = options.signatureBitmap
-                            val wmBmp = options.watermarkBitmap
-                            when {
-                                toolId == ToolId.SIGN_PDF && sig != null -> {
-                                    Image(
-                                        bitmap = sig.asImageBitmap(),
-                                        contentDescription = "Signature",
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                }
-                                toolId == ToolId.WATERMARK_PDF && options.watermarkMode == WatermarkMode.IMAGE && wmBmp != null -> {
-                                    Image(
-                                        bitmap = wmBmp.asImageBitmap(),
-                                        contentDescription = "Watermark",
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .graphicsLayer {
-                                                alpha = options.watermarkOpacity
-                                                rotationZ = options.watermarkRotation
-                                            }
-                                    )
-                                }
-                                toolId == ToolId.WATERMARK_PDF -> {
-                                    Text(
-                                        text = options.watermarkText.ifBlank { "CONFIDENTIAL" },
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = Color.Gray.copy(alpha = options.watermarkOpacity),
-                                        modifier = Modifier.rotate(options.watermarkRotation)
-                                    )
-                                }
-                                else -> {
-                                    Text(
-                                        text = when (toolId) {
-                                            ToolId.SIGN_PDF -> "TTD"
-                                            ToolId.REDACT_PDF -> "REDAKSI"
-                                            else -> options.formFieldName
-                                        },
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = if (toolId == ToolId.REDACT_PDF) Color.White
-                                        else MaterialTheme.colorScheme.primary
-                                    )
-                                }
+                            if (toolId == ToolId.SIGN_PDF && sig != null) {
+                                Image(
+                                    bitmap = sig.asImageBitmap(),
+                                    contentDescription = "Signature",
+                                    modifier = Modifier.fillMaxSize()
+                                )
+                            } else {
+                                Text(
+                                    text = when (toolId) {
+                                        ToolId.SIGN_PDF -> "TTD"
+                                        ToolId.REDACT_PDF -> "REDAKSI"
+                                        else -> options.formFieldName
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (toolId == ToolId.REDACT_PDF) Color.White
+                                    else MaterialTheme.colorScheme.primary
+                                )
                             }
 
                             // Bottom-end resize handle
