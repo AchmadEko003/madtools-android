@@ -3,6 +3,7 @@ package id.madko.madtools.ui.screens.workspace
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.BitmapFactory
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -113,6 +114,20 @@ fun WorkspaceScreen(
         contract = ActivityResultContracts.OpenMultipleDocuments()
     ) { uris ->
         if (uris.isNotEmpty()) viewModel.onUrisPicked(uris, append = true)
+    }
+
+    val signatureImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }.getOrNull()?.let { bmp ->
+                viewModel.updateOptions { it.copy(signatureBitmap = bmp) }
+            }
+        }
     }
 
     val launchPicker: (Boolean) -> Unit = { append ->
@@ -468,6 +483,7 @@ fun WorkspaceScreen(
                 options = options,
                 onUpdateOptions = viewModel::updateOptions,
                 onOpenSignaturePad = { showSignatureDialog = true },
+                onPickSignatureImage = { signatureImagePicker.launch(arrayOf("image/*")) },
                 onDismiss = { showFormSheet = false },
                 onProcessNow = { viewModel.processNow() }
             )
