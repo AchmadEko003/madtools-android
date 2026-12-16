@@ -1,0 +1,48 @@
+---
+name: madtools-dev
+description: >-
+  Component architecture, Clean Native v3 styling, PDF preview/card patterns,
+  navigation conventions, and offline build/deploy workflow for MadTools Android.
+  Use when creating or modifying UI screens, workspace templates, components,
+  or deploying MadTools to a device.
+---
+
+# MadTools Android — Component, Style & Workflow Guide
+
+## 1. Clean Native v3 Design System
+- **Light tokens** (`ui/theme/Color.kt`): Background `#F4F5F7`, Surface/Card `#FFFFFF`, Muted `#EDF0F2`, Primary `#115E46`, Accent Container `#E6F2EC`.
+- **Dark tokens**: Background `#0E1110`, Surface/Card `#171C1A`, Muted `#202724`, Primary `#52C49B`, Accent Container `#163529`.
+- **Icons & Text**: Use Material `ImageVector` icons (`Icons.Outlined.*` / `Icons.Filled.*` / `Icons.AutoMirrored.*`). Never use emoji in UI strings or icons.
+- **Localization**: Keep all user-facing strings in `res/values/strings.xml` (ID) and `res/values-en/strings.xml` (EN).
+
+## 2. Navigation & Floating Dock (`MadToolsNavGraph.kt`, `FloatingDock.kt`)
+- **Bottom Dock**: Use `FloatingDock` — a centered `CircleShape` `Surface` with `outlineVariant` border, icon-only `48.dp × 44.dp` tabs, a solid `primary` sliding pill indicator (`onGloballyPositioned` + `Animatable` with `Spring.DampingRatioLowBouncy`), and a `44.dp` circular `+` quick-pick button.
+- **Bottom Clearance**: Every scrollable tab (`HomeScreen`, `ToolsScreen`, `FilesScreen`) must include `bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp` in `contentPadding` so content scrolls cleanly above `FloatingDock`.
+- **Start Tab Return**: Navigate back to `Screen.Home.route` using `navController.popBackStack(Screen.Home.route, inclusive = false)` rather than `navigate` + `restoreState = true`.
+
+## 3. Workspace Scaffold & Templates (`WorkspaceScaffold.kt`, `WorkspaceFormSheet.kt`, `WorkspaceViewModel.kt`)
+- **Nested TopAppBar**: Set `windowInsets = WindowInsets(0, 0, 0, 0)` on `WorkspaceScreen`'s `TopAppBar` (the outer `Scaffold` already applies status bar padding) and `maxLines = 1, overflow = TextOverflow.Ellipsis` on title/subtitle.
+- **Header Actions**: In `WorkspaceState.Ready`, expose **Undo** (`canUndo`), **Reset** (`resetOptions()`), and **Close** (`clearFiles()`).
+- **Floating Action Bar & Form Drawer**: Render **Proses Sekarang** as a floating `CircleShape` `Button` (`defaultElevation = 6.dp`) at `Alignment.BottomCenter` (`navigationBarsPadding()`, `16.dp` bottom margin). For tools with inputs (`toolHasFormSheet(toolId)`), pair it with a floating `FilledTonalButton` (`CircleShape`, `Icons.Outlined.Tune` + `"Form"` / `"TTD"`) that opens `WorkspaceFormSheet` (`ModalBottomSheet` with `imePadding()`). Main templates render pure previews without duplicate form-trigger buttons below the content and reserve `navBottom + 88.dp` bottom padding so content clears the floating buttons.
+- **Interactive Overlay Box (`InteractiveCanvasTemplate.kt`)**: `SIGN_PDF` overlay uses a `60%` translucent `primaryContainer` background (`alpha = 0.60f`) and all draggable overlay boxes (`SIGN_PDF`, `REDACT_PDF`, `CREATE_FORM`) include a `22.dp` bottom-end circular resize handle (`Icons.Outlined.OpenInFull`).
+- **Standard States**: Every tool workspace supports `Empty`, `Ready` (with RAM Guard banner if `>= 50 MB`), `Processing`, `Success` (Open / Share / Copy Markdown), and `Error`.
+
+## 4. PDF Preview Cards & Drag-and-Drop (`PdfPreviewRepository.kt`, `PdfPageThumbnail.kt`, `PageGridTemplate.kt`)
+- **Auto-Crop Margins**: `PdfPreviewRepository.renderPage(..., cropWhitespace = true)` trims outer white PDF margins for card/grid thumbnails. Pass `cropWhitespace = false` in `InteractiveCanvasTemplate` so overlay coordinates stay 1:1 with the real PDF page.
+- **Dynamic Rotated Height**: `PdfPageThumbnail` rotates the `Bitmap` via `android.graphics.Matrix` and computes `aspectRatio` from the rotated bitmap so `90°`/`270°` pages resize the card height dynamically.
+- **Edge-to-Edge Cards**: Keep `0.dp` wrapper padding around `PdfPageThumbnail` inside cards; float `Hal. X` / filename pills, rotation angle pills (`90°`/`180°`/`270°`), and `24.dp` pastel-red (`MaterialTheme.colorScheme.errorContainer` + `error` `14.dp` `Icons.Outlined.Delete`) `Box` + `.clickable` badges on top of the preview.
+- **Merge PDF & Reorder**: `MERGE_PDF` shows 1 card per PDF (Page 1 thumbnail). Both `MERGE_PDF` and `REORDER_PAGES` use `gridDragReorder` long-press drag-and-drop with stable item keys and `Modifier.animateItem()`.
+
+## 5. Offline & Storage Invariants
+- **100% Offline**: `AndroidManifest.xml` must strip `INTERNET` and `ACCESS_NETWORK_STATE` (`tools:node="remove"`).
+- **Scoped Storage + SAF**: Pick files with `OpenDocument` / `OpenMultipleDocuments`; save outputs to `Documents/MadTools/` via `MediaStore.Files` (API 29+) and `FileProvider` for Open/Share.
+
+## 6. Build, Test & Deploy
+- Build & unit tests: `./gradlew :app:assembleDebug :app:testDebugUnitTest`
+- Verify offline manifest: confirm `INTERNET` is absent in `app/build/intermediates/merged_manifests/debug/processDebugManifest/AndroidManifest.xml`.
+- Deploy to connected device:
+  ```bash
+  adb -s <serial> shell am force-stop id.madko.madtools && \
+  android install --apks=app/build/outputs/apk/debug/app-debug.apk --device=<serial> && \
+  adb -s <serial> shell am start -n id.madko.madtools/.MainActivity
+  ```

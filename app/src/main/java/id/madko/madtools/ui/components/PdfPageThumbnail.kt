@@ -1,6 +1,7 @@
 package id.madko.madtools.ui.components
 
 import android.graphics.Bitmap
+import android.graphics.Matrix
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -21,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
@@ -50,9 +50,21 @@ fun PdfPageThumbnail(
         loaded = true
     }
 
-    val current = bitmap
-    val aspect = if (current != null && !current.isRecycled && current.height > 0) {
-        current.width.toFloat() / current.height.toFloat()
+    val normalizedRotation = ((rotationDegrees % 360f) + 360f) % 360f
+    val displayBitmap = remember(bitmap, normalizedRotation) {
+        val src = bitmap
+        if (src == null || src.isRecycled) {
+            null
+        } else if (normalizedRotation == 0f) {
+            src
+        } else {
+            val matrix = Matrix().apply { postRotate(normalizedRotation) }
+            Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
+        }
+    }
+
+    val aspect = if (displayBitmap != null && !displayBitmap.isRecycled && displayBitmap.height > 0) {
+        displayBitmap.width.toFloat() / displayBitmap.height.toFloat()
     } else {
         0.72f
     }
@@ -64,14 +76,12 @@ fun PdfPageThumbnail(
             .background(Color.White),
         contentAlignment = Alignment.Center
     ) {
-        if (current != null && !current.isRecycled) {
+        if (displayBitmap != null && !displayBitmap.isRecycled) {
             Image(
-                bitmap = current.asImageBitmap(),
+                bitmap = displayBitmap.asImageBitmap(),
                 contentDescription = "Page ${pageIndex + 1}",
                 contentScale = ContentScale.FillWidth,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { rotationZ = rotationDegrees }
+                modifier = Modifier.fillMaxSize()
             )
         } else if (!loaded) {
             CircularProgressIndicator(

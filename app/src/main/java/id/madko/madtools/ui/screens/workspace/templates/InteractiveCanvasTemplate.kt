@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -17,24 +18,31 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.OpenInFull
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -59,11 +67,11 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
-import id.madko.madtools.engine.NormalizedBox
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.model.PickedDocument
 import id.madko.madtools.model.ToolId
@@ -77,11 +85,12 @@ fun InteractiveCanvasTemplate(
     options: ToolOptions,
     previewRepository: PdfPreviewRepository,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
+    onOpenFormSheet: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val doc = files.firstOrNull() ?: return
     val maxPages = doc.pageCount.coerceAtLeast(1)
-    var showSignatureDialog by remember { mutableStateOf(false) }
+    val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
@@ -90,10 +99,14 @@ fun InteractiveCanvasTemplate(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(16.dp),
+            .padding(
+                start = 16.dp,
+                top = 12.dp,
+                end = 16.dp,
+                bottom = navBottom + 88.dp
+            ),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Page selector if > 1 page
         if (maxPages > 1) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -118,7 +131,8 @@ fun InteractiveCanvasTemplate(
         // Interactive Canvas Box with Pinch-to-Zoom & Pan + Overlay
         Card(
             shape = RoundedCornerShape(18.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             var measuredHeightPx by remember { mutableFloatStateOf(0f) }
             BoxWithConstraints(
@@ -180,10 +194,12 @@ fun InteractiveCanvasTemplate(
                             modifier = Modifier
                                 .offset { IntOffset(leftPx, topPx) }
                                 .size(boxW, boxH)
+                                .clip(RoundedCornerShape(6.dp))
                                 .background(
                                     when (toolId) {
                                         ToolId.REDACT_PDF -> Color.Black.copy(alpha = 0.88f)
                                         ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                        ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
                                         else -> Color.Transparent
                                     }
                                 )
@@ -223,93 +239,46 @@ fun InteractiveCanvasTemplate(
                                     else MaterialTheme.colorScheme.primary
                                 )
                             }
+
+                            // Bottom-end resize handle
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.BottomEnd)
+                                    .padding(2.dp)
+                                    .size(22.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .border(1.5.dp, Color.White, CircleShape)
+                                    .pointerInput(canvasW, canvasH) {
+                                        detectDragGestures { change, dragAmount ->
+                                            change.consume()
+                                            onUpdateOptions { opt ->
+                                                val b = opt.overlayBox
+                                                val nextW = (b.width + dragAmount.x / canvasW).coerceIn(0.12f, 1f - b.left)
+                                                val nextH = (b.height + dragAmount.y / canvasH).coerceIn(0.05f, 1f - b.top)
+                                                opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
+                                            }
+                                        }
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.OpenInFull,
+                                    contentDescription = "Resize",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                            }
                         }
                     }
                 }
             }
         }
-
-        // Tool-specific controls below canvas
-        when (toolId) {
-            ToolId.SIGN_PDF -> {
-                Button(
-                    onClick = { showSignatureDialog = true },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(if (options.signatureBitmap == null) "Buat Tanda Tangan" else "Ubah Tanda Tangan")
-                }
-            }
-
-            ToolId.WATERMARK_PDF -> {
-                OutlinedTextField(
-                    value = options.watermarkText,
-                    onValueChange = { txt -> onUpdateOptions { it.copy(watermarkText = txt) } },
-                    label = { Text("Teks Watermark") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text(
-                    text = "Transparansi: ${(options.watermarkOpacity * 100).roundToInt()}%",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                Slider(
-                    value = options.watermarkOpacity,
-                    onValueChange = { a -> onUpdateOptions { it.copy(watermarkOpacity = a) } },
-                    valueRange = 0.1f..0.75f
-                )
-            }
-
-            ToolId.CREATE_FORM -> {
-                OutlinedTextField(
-                    value = options.formFieldName,
-                    onValueChange = { name -> onUpdateOptions { it.copy(formFieldName = name) } },
-                    label = { Text("Nama Field AcroForm") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            ToolId.FILL_FORM -> {
-                if (options.formFieldValues.isEmpty()) {
-                    Text(
-                        text = "Tidak ada field AcroForm terdeteksi di PDF ini.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    options.formFieldValues.forEach { (key, value) ->
-                        OutlinedTextField(
-                            value = value,
-                            onValueChange = { next ->
-                                onUpdateOptions { opt ->
-                                    opt.copy(formFieldValues = opt.formFieldValues + (key to next))
-                                }
-                            },
-                            label = { Text(key) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
-                }
-            }
-
-            else -> Unit
-        }
-    }
-
-    if (showSignatureDialog) {
-        SignaturePadDialog(
-            onDismiss = { showSignatureDialog = false },
-            onConfirm = { bmp ->
-                onUpdateOptions { it.copy(signatureBitmap = bmp) }
-                showSignatureDialog = false
-            }
-        )
     }
 }
 
 @Composable
-private fun SignaturePadDialog(
+internal fun SignaturePadDialog(
     onDismiss: () -> Unit,
     onConfirm: (Bitmap) -> Unit
 ) {

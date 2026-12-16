@@ -6,6 +6,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,10 +17,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,8 +36,10 @@ import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -51,6 +56,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +82,7 @@ import id.madko.madtools.ui.screens.workspace.templates.FormTextTemplate
 import id.madko.madtools.ui.screens.workspace.templates.InteractiveCanvasTemplate
 import id.madko.madtools.ui.screens.workspace.templates.LayoutSettingsTemplate
 import id.madko.madtools.ui.screens.workspace.templates.PageGridTemplate
+import id.madko.madtools.ui.screens.workspace.templates.SignaturePadDialog
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -90,6 +99,9 @@ fun WorkspaceScreen(
     val options by viewModel.options.collectAsStateWithLifecycle()
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val context = LocalContext.current
+
+    var showFormSheet by remember { mutableStateOf(false) }
+    var showSignatureDialog by remember { mutableStateOf(false) }
 
     val singlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -181,19 +193,51 @@ fun WorkspaceScreen(
             when (val s = state) {
                 is WorkspaceState.Empty -> {
                     if (toolId == ToolId.WEB_TO_PDF || toolId == ToolId.HTML_TO_MD) {
-                        Column(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize()) {
                             ConversionMarkdownTemplate(
                                 toolId = toolId,
                                 files = emptyList(),
                                 options = options,
-                                onUpdateOptions = viewModel::updateOptions,
-                                modifier = Modifier.weight(1f)
+                                previewRepository = viewModel.previewRepository,
+                                onOpenFormSheet = { showFormSheet = true },
+                                modifier = Modifier.fillMaxSize()
                             )
-                            WorkspaceBottomBar(
-                                onPickFile = { launchPicker(false) },
-                                onProcess = { viewModel.processNow() },
-                                showPickButton = true
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .align(Alignment.BottomCenter)
+                                    .navigationBarsPadding()
+                                    .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                FilledTonalButton(
+                                    onClick = { launchPicker(false) },
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(50.dp)
+                                ) {
+                                    Text(stringResource(R.string.action_pick_file))
+                                }
+                                FilledTonalButton(
+                                    onClick = { showFormSheet = true },
+                                    shape = CircleShape,
+                                    modifier = Modifier.height(50.dp)
+                                ) {
+                                    Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("HTML")
+                                }
+                                Button(
+                                    onClick = { viewModel.processNow() },
+                                    shape = CircleShape,
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                                    modifier = Modifier.height(50.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ws_process_now),
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
                     } else {
                         EmptyWorkspaceView(
@@ -203,85 +247,129 @@ fun WorkspaceScreen(
                 }
 
                 is WorkspaceState.Ready -> {
-                    Column(modifier = Modifier.fillMaxSize()) {
-                        if (s.showRamGuardWarning) {
-                            RamGuardBanner()
-                        }
-                        Box(modifier = Modifier.weight(1f)) {
-                            when (tool.template) {
-                                WorkspaceTemplate.PAGE_GRID -> PageGridTemplate(
-                                    toolId = toolId,
-                                    files = s.files,
-                                    options = options,
-                                    previewRepository = viewModel.previewRepository,
-                                    onUpdateOptions = viewModel::updateOptions,
-                                    onAddMoreFiles = { launchPicker(true) },
-                                    onReorderFiles = viewModel::setFileOrder,
-                                    onRemoveFileAt = viewModel::removeFileAt
-                                )
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            if (s.showRamGuardWarning) {
+                                RamGuardBanner()
+                            }
+                            Box(modifier = Modifier.weight(1f)) {
+                                when (tool.template) {
+                                    WorkspaceTemplate.PAGE_GRID -> PageGridTemplate(
+                                        toolId = toolId,
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions,
+                                        onAddMoreFiles = { launchPicker(true) },
+                                        onReorderFiles = viewModel::setFileOrder,
+                                        onRemoveFileAt = viewModel::removeFileAt
+                                    )
 
-                                WorkspaceTemplate.COMPRESS -> CompressTemplate(
-                                    files = s.files,
-                                    options = options,
-                                    previewRepository = viewModel.previewRepository,
-                                    onUpdateOptions = viewModel::updateOptions
-                                )
+                                    WorkspaceTemplate.COMPRESS -> CompressTemplate(
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions
+                                    )
 
-                                WorkspaceTemplate.INTERACTIVE_CANVAS -> InteractiveCanvasTemplate(
-                                    toolId = toolId,
-                                    files = s.files,
-                                    options = options,
-                                    previewRepository = viewModel.previewRepository,
-                                    onUpdateOptions = viewModel::updateOptions
-                                )
+                                    WorkspaceTemplate.INTERACTIVE_CANVAS -> InteractiveCanvasTemplate(
+                                        toolId = toolId,
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions,
+                                        onOpenFormSheet = { showFormSheet = true }
+                                    )
 
-                                WorkspaceTemplate.LAYOUT_SETTINGS -> LayoutSettingsTemplate(
-                                    toolId = toolId,
-                                    options = options,
-                                    onUpdateOptions = viewModel::updateOptions
-                                )
+                                    WorkspaceTemplate.LAYOUT_SETTINGS -> LayoutSettingsTemplate(
+                                        toolId = toolId,
+                                        options = options,
+                                        onOpenFormSheet = { showFormSheet = true }
+                                    )
 
-                                WorkspaceTemplate.FORM_TEXT -> FormTextTemplate(
-                                    toolId = toolId,
-                                    files = s.files,
-                                    options = options,
-                                    onUpdateOptions = viewModel::updateOptions
-                                )
+                                    WorkspaceTemplate.FORM_TEXT -> FormTextTemplate(
+                                        toolId = toolId,
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions,
+                                        onOpenFormSheet = { showFormSheet = true }
+                                    )
 
-                                WorkspaceTemplate.COMPARE_IMAGES -> CompareImagesTemplate(
-                                    toolId = toolId,
-                                    files = s.files,
-                                    options = options,
-                                    previewRepository = viewModel.previewRepository,
-                                    onUpdateOptions = viewModel::updateOptions,
-                                    onAddMoreFiles = { launchPicker(true) },
-                                    onRemoveFileAt = viewModel::removeFileAt
-                                )
+                                    WorkspaceTemplate.COMPARE_IMAGES -> CompareImagesTemplate(
+                                        toolId = toolId,
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions,
+                                        onAddMoreFiles = { launchPicker(true) },
+                                        onRemoveFileAt = viewModel::removeFileAt,
+                                        onOpenFormSheet = { showFormSheet = true }
+                                    )
 
-                                WorkspaceTemplate.CONVERSION_MARKDOWN -> ConversionMarkdownTemplate(
-                                    toolId = toolId,
-                                    files = s.files,
-                                    options = options,
-                                    onUpdateOptions = viewModel::updateOptions
-                                )
+                                    WorkspaceTemplate.CONVERSION_MARKDOWN -> ConversionMarkdownTemplate(
+                                        toolId = toolId,
+                                        files = s.files,
+                                        options = options,
+                                        previewRepository = viewModel.previewRepository,
+                                        onOpenFormSheet = { showFormSheet = true }
+                                    )
+                                }
                             }
                         }
 
-                        Surface(
-                            color = MaterialTheme.colorScheme.surface,
-                            tonalElevation = 2.dp
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .navigationBarsPadding()
+                                .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
+                            if (toolHasFormSheet(toolId)) {
+                                FilledTonalButton(
+                                    onClick = { showFormSheet = true },
+                                    shape = CircleShape,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    colors = ButtonDefaults.filledTonalButtonColors(
+                                        containerColor = MaterialTheme.colorScheme.surface,
+                                        contentColor = MaterialTheme.colorScheme.primary
+                                    ),
+                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                    modifier = Modifier.height(50.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = "Form",
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = if (toolId == ToolId.SIGN_PDF) "TTD" else "Form",
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
                             Button(
-                                onClick = { viewModel.processNow() },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(16.dp)
-                                    .height(50.dp),
-                                shape = RoundedCornerShape(14.dp)
+                                onClick = {
+                                    if (toolMissingRequiredInput(toolId, options)) {
+                                        showFormSheet = true
+                                    } else {
+                                        viewModel.processNow()
+                                    }
+                                },
+                                shape = CircleShape,
+                                elevation = ButtonDefaults.buttonElevation(
+                                    defaultElevation = 6.dp,
+                                    pressedElevation = 8.dp
+                                ),
+                                modifier = Modifier.height(50.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.ws_process_now),
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 14.dp)
                                 )
                             }
                         }
@@ -374,6 +462,26 @@ fun WorkspaceScreen(
                 }
             }
         }
+        if (showFormSheet) {
+            WorkspaceFormSheet(
+                toolId = toolId,
+                options = options,
+                onUpdateOptions = viewModel::updateOptions,
+                onOpenSignaturePad = { showSignatureDialog = true },
+                onDismiss = { showFormSheet = false },
+                onProcessNow = { viewModel.processNow() }
+            )
+        }
+
+        if (showSignatureDialog) {
+            SignaturePadDialog(
+                onDismiss = { showSignatureDialog = false },
+                onConfirm = { bmp ->
+                    viewModel.updateOptions { it.copy(signatureBitmap = bmp) }
+                    showSignatureDialog = false
+                }
+            )
+        }
     }
 }
 
@@ -440,43 +548,6 @@ private fun RamGuardBanner() {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-        }
-    }
-}
-
-@Composable
-private fun WorkspaceBottomBar(
-    onPickFile: () -> Unit,
-    onProcess: () -> Unit,
-    showPickButton: Boolean
-) {
-    Surface(color = MaterialTheme.colorScheme.surface) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            if (showPickButton) {
-                OutlinedButton(
-                    onClick = onPickFile,
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp),
-                    shape = RoundedCornerShape(14.dp)
-                ) {
-                    Text(stringResource(R.string.action_pick_file))
-                }
-            }
-            Button(
-                onClick = onProcess,
-                modifier = Modifier
-                    .weight(1.2f)
-                    .height(48.dp),
-                shape = RoundedCornerShape(14.dp)
-            ) {
-                Text(stringResource(R.string.ws_process_now))
-            }
         }
     }
 }

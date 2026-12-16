@@ -9,8 +9,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -21,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.RotateLeft
 import androidx.compose.material.icons.automirrored.outlined.RotateRight
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Delete
@@ -88,6 +92,7 @@ fun PageGridTemplate(
     val pageOrder = if (options.pageOrder.isNotEmpty()) options.pageOrder else (0 until totalPages).toList()
 
     val isReorderMode = toolId == ToolId.REORDER_PAGES
+    val isRotateMode = toolId == ToolId.ROTATE_PDF
     val gridState = rememberLazyGridState()
     val haptic = LocalHapticFeedback.current
 
@@ -124,10 +129,16 @@ fun PageGridTemplate(
             )
         }
 
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = navBottom + 88.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
@@ -159,7 +170,9 @@ fun PageGridTemplate(
             itemsIndexed(localOrder, key = { _, pageIdx -> pageIdx }) { pos, pageIdx ->
                 val isDragging = draggingIndex == pos
                 val isSelected = pageIdx in options.selectedPageIndices
-                val rotation = (options.pageRotations[pageIdx] ?: 0).toFloat()
+                val rotationInt = options.pageRotations[pageIdx] ?: 0
+                val rotation = rotationInt.toFloat()
+                val isRotated = isRotateMode && rotationInt != 0
                 val isDeleteMode = toolId == ToolId.DELETE_PAGES
 
                 Card(
@@ -167,6 +180,7 @@ fun PageGridTemplate(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = when {
                         isDragging -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
+                        isRotated -> BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
                         isSelected -> BorderStroke(
                             2.dp,
                             if (isDeleteMode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
@@ -185,8 +199,14 @@ fun PageGridTemplate(
                             }
                         }
                         .then(
-                            if (!isReorderMode) {
-                                Modifier.clickable {
+                            when {
+                                isRotateMode -> Modifier.clickable {
+                                    onUpdateOptions { opt ->
+                                        val cur = opt.pageRotations[pageIdx] ?: 0
+                                        opt.copy(pageRotations = opt.pageRotations + (pageIdx to (cur + 90) % 360))
+                                    }
+                                }
+                                !isReorderMode -> Modifier.clickable {
                                     onUpdateOptions { opt ->
                                         val next = if (pageIdx in opt.selectedPageIndices) {
                                             opt.selectedPageIndices - pageIdx
@@ -196,8 +216,7 @@ fun PageGridTemplate(
                                         opt.copy(selectedPageIndices = next)
                                     }
                                 }
-                            } else {
-                                Modifier
+                                else -> Modifier
                             }
                         )
                 ) {
@@ -210,7 +229,20 @@ fun PageGridTemplate(
                             modifier = Modifier.fillMaxWidth()
                         )
 
-                        if (isSelected) {
+                        if (isRotated) {
+                            Text(
+                                text = "${rotationInt}°",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary,
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary)
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        } else if (isSelected) {
                             Box(
                                 modifier = Modifier
                                     .align(Alignment.TopEnd)
@@ -250,25 +282,47 @@ fun PageGridTemplate(
                                     .background(Color.Black.copy(alpha = 0.6f))
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
-                            if (toolId == ToolId.ROTATE_PDF) {
-                                IconButton(
-                                    onClick = {
-                                        onUpdateOptions { opt ->
-                                            val cur = opt.pageRotations[pageIdx] ?: 0
-                                            opt.copy(pageRotations = opt.pageRotations + (pageIdx to (cur + 90) % 360))
-                                        }
-                                    },
+                            if (isRotateMode) {
+                                Row(
                                     modifier = Modifier
-                                        .size(28.dp)
                                         .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.6f))
+                                        .background(Color.Black.copy(alpha = 0.65f))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.AutoMirrored.Outlined.RotateRight,
-                                        contentDescription = "Rotate 90",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
+                                    IconButton(
+                                        onClick = {
+                                            onUpdateOptions { opt ->
+                                                val cur = opt.pageRotations[pageIdx] ?: 0
+                                                opt.copy(pageRotations = opt.pageRotations + (pageIdx to (cur + 270) % 360))
+                                            }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.RotateLeft,
+                                            contentDescription = "Rotate -90",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    IconButton(
+                                        onClick = {
+                                            onUpdateOptions { opt ->
+                                                val cur = opt.pageRotations[pageIdx] ?: 0
+                                                opt.copy(pageRotations = opt.pageRotations + (pageIdx to (cur + 90) % 360))
+                                            }
+                                        },
+                                        modifier = Modifier.size(26.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Outlined.RotateRight,
+                                            contentDescription = "Rotate +90",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
                                 }
                             } else if (isReorderMode) {
                                 Box(
@@ -333,10 +387,16 @@ private fun MergeFilesGrid(
             }
         }
 
+        val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                top = 16.dp,
+                end = 16.dp,
+                bottom = navBottom + 88.dp
+            ),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
