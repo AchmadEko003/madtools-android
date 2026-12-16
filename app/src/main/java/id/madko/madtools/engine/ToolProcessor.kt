@@ -138,10 +138,19 @@ class ToolProcessor(
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("watermarked", ".pdf")
                 withContext(Dispatchers.IO) {
-                    editForm.watermarkPdf(input, options.watermarkText, options.watermarkOpacity, tmp)
+                    editForm.watermarkPdf(
+                        inputFile = input,
+                        mode = options.watermarkMode,
+                        text = options.watermarkText,
+                        watermarkBitmap = options.watermarkBitmap,
+                        opacity = options.watermarkOpacity,
+                        rotationDegrees = options.watermarkRotation,
+                        box = options.overlayBox,
+                        outputFile = tmp
+                    )
                 }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_watermark.pdf", "application/pdf")
-                ProcessOutcome(saved, saved.name, "Applied watermark '${options.watermarkText}'")
+                ProcessOutcome(saved, saved.name, "Applied watermark on all pages")
             }
 
             ToolId.REDACT_PDF -> {

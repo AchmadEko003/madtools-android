@@ -38,8 +38,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -51,6 +54,7 @@ import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PaperSize
 import id.madko.madtools.engine.ToolOptions
+import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.ToolCatalog
 import id.madko.madtools.model.ToolId
 import kotlin.math.roundToInt
@@ -86,6 +90,7 @@ fun WorkspaceFormSheet(
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
     onOpenSignaturePad: () -> Unit,
     onPickSignatureImage: () -> Unit = {},
+    onPickWatermarkImage: () -> Unit = {},
     onDismiss: () -> Unit,
     onProcessNow: () -> Unit
 ) {
@@ -180,13 +185,90 @@ fun WorkspaceFormSheet(
                     }
 
                     ToolId.WATERMARK_PDF -> {
-                        OutlinedTextField(
-                            value = options.watermarkText,
-                            onValueChange = { txt -> onUpdateOptions { it.copy(watermarkText = txt) } },
-                            label = { Text("Teks Watermark") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        // Live preview inside drawer so user can see rotation & opacity clearly
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(110.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clipToBounds()
+                                .background(Color.White)
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    RoundedCornerShape(12.dp)
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val wmBmp = options.watermarkBitmap
+                            if (options.watermarkMode == WatermarkMode.IMAGE && wmBmp != null && !wmBmp.isRecycled) {
+                                Image(
+                                    bitmap = wmBmp.asImageBitmap(),
+                                    contentDescription = "Watermark Preview",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .graphicsLayer {
+                                            alpha = options.watermarkOpacity
+                                            rotationZ = options.watermarkRotation
+                                        }
+                                )
+                            } else {
+                                Text(
+                                    text = options.watermarkText.ifBlank { "CONFIDENTIAL" },
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = Color.Gray.copy(alpha = options.watermarkOpacity),
+                                    modifier = Modifier.rotate(options.watermarkRotation)
+                                )
+                            }
+                        }
+
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = options.watermarkMode == WatermarkMode.TEXT,
+                                onClick = { onUpdateOptions { it.copy(watermarkMode = WatermarkMode.TEXT) } },
+                                label = { Text("Teks") }
+                            )
+                            FilterChip(
+                                selected = options.watermarkMode == WatermarkMode.IMAGE,
+                                onClick = { onUpdateOptions { it.copy(watermarkMode = WatermarkMode.IMAGE) } },
+                                label = { Text("Gambar") }
+                            )
+                        }
+
+                        if (options.watermarkMode == WatermarkMode.TEXT) {
+                            OutlinedTextField(
+                                value = options.watermarkText,
+                                onValueChange = { txt -> onUpdateOptions { it.copy(watermarkText = txt) } },
+                                label = { Text("Teks Watermark") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        } else {
+                            OutlinedButton(
+                                onClick = {
+                                    onDismiss()
+                                    onPickWatermarkImage()
+                                },
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Icon(Icons.Outlined.Image, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(if (options.watermarkBitmap == null) "Pilih Gambar Watermark" else "Ganti Gambar Watermark")
+                            }
+                        }
+
+                        Text(
+                            text = "Rotasi: ${options.watermarkRotation.roundToInt()}°",
+                            style = MaterialTheme.typography.labelMedium
                         )
+                        Slider(
+                            value = options.watermarkRotation,
+                            onValueChange = { deg -> onUpdateOptions { it.copy(watermarkRotation = deg) } },
+                            valueRange = 0f..360f
+                        )
+
                         Text(
                             text = "Transparansi: ${(options.watermarkOpacity * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelMedium
@@ -194,7 +276,7 @@ fun WorkspaceFormSheet(
                         Slider(
                             value = options.watermarkOpacity,
                             onValueChange = { a -> onUpdateOptions { it.copy(watermarkOpacity = a) } },
-                            valueRange = 0.1f..0.75f
+                            valueRange = 0.1f..0.85f
                         )
                     }
 

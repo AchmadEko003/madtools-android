@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.madko.madtools.R
 import id.madko.madtools.data.FileRepository
+import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.ToolCatalog
 import id.madko.madtools.model.ToolId
 import id.madko.madtools.model.WorkspaceState
@@ -126,6 +127,25 @@ fun WorkspaceScreen(
                 }
             }.getOrNull()?.let { bmp ->
                 viewModel.updateOptions { it.copy(signatureBitmap = bmp) }
+            }
+        }
+    }
+
+    val watermarkImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { stream ->
+                    BitmapFactory.decodeStream(stream)
+                }
+            }.getOrNull()?.let { bmp ->
+                viewModel.updateOptions {
+                    it.copy(
+                        watermarkBitmap = bmp,
+                        watermarkMode = WatermarkMode.IMAGE
+                    )
+                }
             }
         }
     }
@@ -484,6 +504,7 @@ fun WorkspaceScreen(
                 onUpdateOptions = viewModel::updateOptions,
                 onOpenSignaturePad = { showSignatureDialog = true },
                 onPickSignatureImage = { signatureImagePicker.launch(arrayOf("image/*")) },
+                onPickWatermarkImage = { watermarkImagePicker.launch(arrayOf("image/*")) },
                 onDismiss = { showFormSheet = false },
                 onProcessNow = { viewModel.processNow() }
             )

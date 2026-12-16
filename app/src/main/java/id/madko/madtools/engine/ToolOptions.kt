@@ -31,6 +31,11 @@ enum class PaperSize(val widthPt: Float, val heightPt: Float) {
     LETTER(612f, 792f)
 }
 
+enum class WatermarkMode {
+    TEXT,
+    IMAGE
+}
+
 data class NormalizedBox(
     val left: Float = 0.25f,
     val top: Float = 0.65f,
@@ -53,8 +58,11 @@ data class ToolOptions(
     val targetPageIndex: Int = 0,
     val overlayBox: NormalizedBox = NormalizedBox(),
     val signatureBitmap: Bitmap? = null,
+    val watermarkMode: WatermarkMode = WatermarkMode.TEXT,
     val watermarkText: String = "CONFIDENTIAL",
+    val watermarkBitmap: Bitmap? = null,
     val watermarkOpacity: Float = 0.28f,
+    val watermarkRotation: Float = 315f,
     val formFieldName: String = "field_1",
     val formFieldValues: Map<String, String> = emptyMap(),
 
