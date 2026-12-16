@@ -33,10 +33,59 @@ class WorkspaceViewModel(
     private val _options = MutableStateFlow(ToolOptions())
     val options: StateFlow<ToolOptions> = _options.asStateFlow()
 
+    private val _canUndo = MutableStateFlow(false)
+    val canUndo: StateFlow<Boolean> = _canUndo.asStateFlow()
+
+    private val optionsHistory = mutableListOf<ToolOptions>()
     private var currentFiles: List<PickedDocument> = emptyList()
 
     fun updateOptions(transform: (ToolOptions) -> ToolOptions) {
-        _options.value = transform(_options.value)
+        val prev = _options.value
+        val next = transform(prev)
+        if (next != prev) {
+            optionsHistory.add(prev)
+            if (optionsHistory.size > 25) {
+                optionsHistory.removeAt(0)
+            }
+            _canUndo.value = true
+            _options.value = next
+        }
+    }
+
+    fun undo() {
+        val last = optionsHistory.removeLastOrNull() ?: return
+        _options.value = last
+        _canUndo.value = optionsHistory.isNotEmpty()
+    }
+
+    fun resetOptions() {
+        val firstPdfPages = currentFiles.firstOrNull()?.pageCount ?: 0
+        val defaultOrder = if (firstPdfPages > 0) (0 until firstPdfPages).toList() else emptyList()
+        val prev = _options.value
+        val reset = ToolOptions(pageOrder = defaultOrder)
+        if (prev != reset) {
+            optionsHistory.add(prev)
+            _canUndo.value = true
+            _options.value = reset
+        }
+    }
+
+    fun clearFiles() {
+        currentFiles = emptyList()
+        optionsHistory.clear()
+        _canUndo.value = false
+        _options.value = ToolOptions()
+        _state.value = WorkspaceState.Empty
+    }
+
+    fun removeFileAt(index: Int) {
+        if (index !in currentFiles.indices) return
+        val updated = currentFiles.toMutableList().apply { removeAt(index) }
+        if (updated.isEmpty()) {
+            clearFiles()
+        } else {
+            setDocuments(updated)
+        }
     }
 
     fun onUrisPicked(uris: List<Uri>, append: Boolean = false) {
@@ -74,7 +123,7 @@ class WorkspaceViewModel(
     fun setDocuments(docs: List<PickedDocument>) {
         currentFiles = docs
         if (docs.isEmpty()) {
-            _state.value = WorkspaceState.Empty
+            clearFiles()
             return
         }
         viewModelScope.launch {

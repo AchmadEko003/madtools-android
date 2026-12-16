@@ -120,11 +120,12 @@ fun InteractiveCanvasTemplate(
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
+            var measuredHeightPx by remember { mutableFloatStateOf(0f) }
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .onSizeChanged { measuredHeightPx = it.height.toFloat() }
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             zoomScale = (zoomScale * zoom).coerceIn(1f, 3f)
@@ -133,7 +134,7 @@ fun InteractiveCanvasTemplate(
                     }
             ) {
                 val canvasW = with(LocalDensity.current) { maxWidth.toPx() }
-                val canvasH = canvasW / 0.72f
+                val canvasH = if (measuredHeightPx > 0f) measuredHeightPx else canvasW / 0.72f
 
                 Box(
                     modifier = Modifier
@@ -150,6 +151,7 @@ fun InteractiveCanvasTemplate(
                         pageIndex = options.targetPageIndex,
                         previewRepository = previewRepository,
                         targetWidthPx = 720,
+                        cropWhitespace = false,
                         modifier = Modifier.fillMaxWidth()
                     )
 

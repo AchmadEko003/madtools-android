@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 class PdfPreviewRepository {
@@ -29,9 +30,10 @@ class PdfPreviewRepository {
     suspend fun renderPage(
         pdfFile: File,
         pageIndex: Int,
-        targetWidthPx: Int = 360
+        targetWidthPx: Int = 360,
+        cropWhitespace: Boolean = true
     ): Bitmap? = withContext(Dispatchers.IO) {
-        val key = "${pdfFile.absolutePath}_${pdfFile.lastModified()}_${pageIndex}_$targetWidthPx"
+        val key = "${pdfFile.absolutePath}_${pdfFile.lastModified()}_${pageIndex}_${targetWidthPx}_$cropWhitespace"
         memoryCache.get(key)?.let { cached ->
             if (!cached.isRecycled) return@withContext cached
         }
@@ -49,16 +51,66 @@ class PdfPreviewRepository {
                             val aspect = page.height.toFloat() / max(1, page.width).toFloat()
                             val width = targetWidthPx.coerceIn(120, 1440)
                             val height = max(1, (width * aspect).roundToInt())
-                            val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-                            bitmap.eraseColor(Color.WHITE)
-                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                            memoryCache.put(key, bitmap)
-                            bitmap
+                            val rawBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                            rawBitmap.eraseColor(Color.WHITE)
+                            page.render(rawBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val finalBitmap = if (cropWhitespace) {
+                                trimWhiteMargins(rawBitmap)
+                            } else {
+                                rawBitmap
+                            }
+                            memoryCache.put(key, finalBitmap)
+                            finalBitmap
                         }
                     }
                 }
             }.getOrNull()
         }
+    }
+
+    private fun trimWhiteMargins(src: Bitmap): Bitmap {
+        val w = src.width
+        val h = src.height
+        val pixels = IntArray(w * h)
+        src.getPixels(pixels, 0, w, 0, 0, w, h)
+
+        var minX = w
+        var minY = h
+        var maxX = -1
+        var maxY = -1
+
+        for (y in 0 until h step 2) {
+            val rowOffset = y * w
+            for (x in 0 until w step 2) {
+                val c = pixels[rowOffset + x]
+                val r = Color.red(c)
+                val g = Color.green(c)
+                val b = Color.blue(c)
+                if (r < 245 || g < 245 || b < 245) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+
+        if (maxX <= minX || maxY <= minY) return src
+
+        val padX = max(4, (w * 0.02f).roundToInt())
+        val padY = max(4, (h * 0.02f).roundToInt())
+        val left = max(0, minX - padX)
+        val top = max(0, minY - padY)
+        val right = min(w, maxX + padX)
+        val bottom = min(h, maxY + padY)
+        val cropW = right - left
+        val cropH = bottom - top
+
+        if (cropW < 20 || cropH < 20 || (cropW == w && cropH == h)) return src
+
+        val cropped = Bitmap.createBitmap(src, left, top, cropW, cropH)
+        if (cropped !== src) src.recycle()
+        return cropped
     }
 
     fun clearCache() {

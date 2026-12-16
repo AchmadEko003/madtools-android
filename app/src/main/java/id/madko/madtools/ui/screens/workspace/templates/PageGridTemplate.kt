@@ -122,7 +122,9 @@ fun PageGridTemplate(
                             2.dp,
                             if (isDeleteMode) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
                         )
-                    } else null,
+                    } else {
+                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    },
                     modifier = Modifier.clickable {
                         onUpdateOptions { opt ->
                             val next = if (pageIdx in opt.selectedPageIndices) {
@@ -134,48 +136,54 @@ fun PageGridTemplate(
                         }
                     }
                 ) {
-                    Column(modifier = Modifier.padding(10.dp)) {
-                        Box(modifier = Modifier.fillMaxWidth()) {
-                            PdfPageThumbnail(
-                                pdfFile = primaryDoc.cachedFile,
-                                pageIndex = pageIdx,
-                                previewRepository = previewRepository,
-                                rotationDegrees = rotation,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            if (isSelected) {
-                                Box(
-                                    modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(6.dp)
-                                        .size(26.dp)
-                                        .clip(CircleShape)
-                                        .background(
-                                            if (isDeleteMode) MaterialTheme.colorScheme.error
-                                            else MaterialTheme.colorScheme.primary
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = if (isDeleteMode) Icons.Outlined.Delete else Icons.Outlined.CheckCircle,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
+                    Box(modifier = Modifier.fillMaxWidth()) {
+                        PdfPageThumbnail(
+                            pdfFile = primaryDoc.cachedFile,
+                            pageIndex = pageIdx,
+                            previewRepository = previewRepository,
+                            rotationDegrees = rotation,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+
+                        if (isSelected) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(8.dp)
+                                    .size(26.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isDeleteMode) MaterialTheme.colorScheme.error
+                                        else MaterialTheme.colorScheme.primary
+                                    ),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = if (isDeleteMode) Icons.Outlined.Delete else Icons.Outlined.CheckCircle,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp)
+                                )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(8.dp))
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .fillMaxWidth()
+                                .padding(8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "Hal. ${pageIdx + 1}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = Color.White,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .background(Color.Black.copy(alpha = 0.6f))
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                             if (toolId == ToolId.ROTATE_PDF) {
                                 IconButton(
@@ -185,16 +193,25 @@ fun PageGridTemplate(
                                             opt.copy(pageRotations = opt.pageRotations + (pageIdx to (cur + 90) % 360))
                                         }
                                     },
-                                    modifier = Modifier.size(28.dp)
+                                    modifier = Modifier
+                                        .size(28.dp)
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f))
                                 ) {
                                     Icon(
                                         imageVector = Icons.Outlined.RotateRight,
                                         contentDescription = "Rotate 90",
-                                        modifier = Modifier.size(18.dp)
+                                        tint = Color.White,
+                                        modifier = Modifier.size(16.dp)
                                     )
                                 }
                             } else if (toolId == ToolId.REORDER_PAGES) {
-                                Row {
+                                Row(
+                                    modifier = Modifier
+                                        .clip(CircleShape)
+                                        .background(Color.Black.copy(alpha = 0.6f))
+                                        .padding(horizontal = 4.dp, vertical = 2.dp)
+                                ) {
                                     IconButton(
                                         enabled = pos > 0,
                                         onClick = {
@@ -205,9 +222,14 @@ fun PageGridTemplate(
                                                 opt.copy(pageOrder = list)
                                             }
                                         },
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Outlined.ArrowUpward, null, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Outlined.ArrowUpward,
+                                            null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
                                     Spacer(modifier = Modifier.width(2.dp))
                                     IconButton(
@@ -220,9 +242,14 @@ fun PageGridTemplate(
                                                 opt.copy(pageOrder = list)
                                             }
                                         },
-                                        modifier = Modifier.size(26.dp)
+                                        modifier = Modifier.size(24.dp)
                                     ) {
-                                        Icon(Icons.Outlined.ArrowDownward, null, modifier = Modifier.size(16.dp))
+                                        Icon(
+                                            Icons.Outlined.ArrowDownward,
+                                            null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
                                     }
                                 }
                             }

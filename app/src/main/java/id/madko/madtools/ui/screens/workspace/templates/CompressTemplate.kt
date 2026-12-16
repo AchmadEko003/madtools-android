@@ -54,19 +54,16 @@ fun CompressTemplate(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 PdfPageThumbnail(
                     pdfFile = doc.cachedFile,
                     pageIndex = 0,
                     previewRepository = previewRepository,
-                    modifier = Modifier.width(88.dp)
+                    modifier = Modifier.width(104.dp)
                 )
-                Spacer(modifier = Modifier.width(16.dp))
-                Column {
+                Column(modifier = Modifier.padding(16.dp)) {
                     Text(
                         text = doc.name,
                         style = MaterialTheme.typography.titleMedium

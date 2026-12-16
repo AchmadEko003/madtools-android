@@ -11,13 +11,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,6 +44,7 @@ fun CompareImagesTemplate(
     previewRepository: PdfPreviewRepository,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
     onAddMoreFiles: () -> Unit,
+    onRemoveFileAt: (Int) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     Column(
@@ -60,13 +66,21 @@ fun CompareImagesTemplate(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Versi A", style = MaterialTheme.typography.labelMedium)
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Column {
+                        Text(
+                            text = "Versi A",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                         if (docA != null) {
                             PdfPageThumbnail(docA.cachedFile, 0, previewRepository, Modifier.fillMaxWidth())
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(docA.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = docA.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         }
                     }
                 }
@@ -75,15 +89,28 @@ fun CompareImagesTemplate(
                     shape = RoundedCornerShape(16.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Versi B", style = MaterialTheme.typography.labelMedium)
-                        Spacer(modifier = Modifier.height(6.dp))
+                    Column {
+                        Text(
+                            text = "Versi B",
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
                         if (docB != null) {
                             PdfPageThumbnail(docB.cachedFile, 0, previewRepository, Modifier.fillMaxWidth())
-                            Spacer(modifier = Modifier.height(6.dp))
-                            Text(docB.name, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = docB.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                            )
                         } else {
-                            OutlinedButton(onClick = onAddMoreFiles, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedButton(
+                                onClick = onAddMoreFiles,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp)
+                            ) {
                                 Text("Pilih PDF B")
                             }
                         }
@@ -97,17 +124,31 @@ fun CompareImagesTemplate(
                     shape = RoundedCornerShape(14.dp),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
-                    Column(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(12.dp)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("${idx + 1}. ${file.name}", style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            text = FileRepository.formatFileSize(file.sizeBytes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "${idx + 1}. ${file.name}",
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = FileRepository.formatFileSize(file.sizeBytes),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        IconButton(onClick = { onRemoveFileAt(idx) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = "Remove"
+                            )
+                        }
                     }
                 }
             }

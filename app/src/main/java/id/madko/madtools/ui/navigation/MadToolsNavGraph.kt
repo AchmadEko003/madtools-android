@@ -135,6 +135,18 @@ fun MadToolsNavGraph(
         }
     }
 
+    val navigateToTab: (String, Boolean) -> Unit = { route, restore ->
+        if (route == Screen.Home.route) {
+            navController.popBackStack(Screen.Home.route, inclusive = false)
+        } else {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) { saveState = restore }
+                launchSingleTop = true
+                restoreState = restore
+            }
+        }
+    }
+
     Scaffold { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
             NavHost(
@@ -148,7 +160,7 @@ fun MadToolsNavGraph(
                 HomeScreen(
                     recentFiles = savedFiles,
                     onSearchClick = {
-                        navController.navigate(Screen.Tools.createRoute(focusSearch = true))
+                        navigateToTab(Screen.Tools.createRoute(focusSearch = true), false)
                     },
                     onPickFileClick = {
                         homeFilePicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
@@ -166,7 +178,7 @@ fun MadToolsNavGraph(
                         navController.navigate(Screen.Workspace.createRoute(toolId))
                     },
                     onAllToolsClick = {
-                        navController.navigate(Screen.Tools.createRoute(false))
+                        navigateToTab(Screen.Tools.createRoute(false), true)
                     },
                     onFileClick = { file ->
                         selectedFileForSheet = file
@@ -255,11 +267,7 @@ fun MadToolsNavGraph(
                             DockTab.TOOLS -> Screen.Tools.createRoute(false)
                             DockTab.FILES -> Screen.Files.route
                         }
-                        navController.navigate(targetRoute) {
-                            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                            launchSingleTop = true
-                            restoreState = true
-                        }
+                        navigateToTab(targetRoute, true)
                     },
                     onFabClick = {
                         homeFilePicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
