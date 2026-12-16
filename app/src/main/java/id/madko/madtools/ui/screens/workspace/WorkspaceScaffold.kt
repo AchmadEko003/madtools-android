@@ -215,7 +215,9 @@ fun WorkspaceScreen(
                                     options = options,
                                     previewRepository = viewModel.previewRepository,
                                     onUpdateOptions = viewModel::updateOptions,
-                                    onAddMoreFiles = { launchPicker(true) }
+                                    onAddMoreFiles = { launchPicker(true) },
+                                    onReorderFiles = viewModel::setFileOrder,
+                                    onRemoveFileAt = viewModel::removeFileAt
                                 )
 
                                 WorkspaceTemplate.COMPRESS -> CompressTemplate(

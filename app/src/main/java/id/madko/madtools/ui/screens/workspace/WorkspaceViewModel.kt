@@ -88,6 +88,12 @@ class WorkspaceViewModel(
         }
     }
 
+    fun setFileOrder(orderedFiles: List<PickedDocument>) {
+        if (orderedFiles.size == currentFiles.size) {
+            setDocuments(orderedFiles)
+        }
+    }
+
     fun onUrisPicked(uris: List<Uri>, append: Boolean = false) {
         if (uris.isEmpty()) return
         viewModelScope.launch {
