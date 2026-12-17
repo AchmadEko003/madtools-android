@@ -5,6 +5,10 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -149,9 +153,29 @@ fun MadToolsNavGraph(
 
     Scaffold { innerPadding ->
         Box(modifier = Modifier.fillMaxSize()) {
+            val slideSpec = tween<androidx.compose.ui.unit.IntOffset>(
+                durationMillis = 280,
+                easing = FastOutSlowInEasing
+            )
             NavHost(
                 navController = navController,
                 startDestination = Screen.Home.route,
+                enterTransition = {
+                    val forward = routeOrder(targetState.destination.route) >= routeOrder(initialState.destination.route)
+                    slideInHorizontally(animationSpec = slideSpec) { width -> if (forward) width else -width }
+                },
+                exitTransition = {
+                    val forward = routeOrder(targetState.destination.route) >= routeOrder(initialState.destination.route)
+                    slideOutHorizontally(animationSpec = slideSpec) { width -> if (forward) -width else width }
+                },
+                popEnterTransition = {
+                    val backward = routeOrder(targetState.destination.route) <= routeOrder(initialState.destination.route)
+                    slideInHorizontally(animationSpec = slideSpec) { width -> if (backward) -width else width }
+                },
+                popExitTransition = {
+                    val backward = routeOrder(targetState.destination.route) <= routeOrder(initialState.destination.route)
+                    slideOutHorizontally(animationSpec = slideSpec) { width -> if (backward) width else -width }
+                },
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding())
@@ -307,6 +331,14 @@ fun MadToolsNavGraph(
             }
         )
     }
+}
+
+private fun routeOrder(route: String?): Int = when {
+    route == Screen.Home.route -> 0
+    route?.startsWith("tools") == true -> 1
+    route == Screen.Files.route -> 2
+    route?.startsWith("workspace") == true -> 3
+    else -> 0
 }
 
 private fun launchSafeIntent(context: Context, intent: android.content.Intent) {

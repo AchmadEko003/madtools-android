@@ -19,6 +19,7 @@ description: >-
 - **Bottom Dock**: Use `FloatingDock` — a centered `CircleShape` `Surface` with `outlineVariant` border, icon-only `48.dp × 44.dp` tabs, a solid `primary` sliding pill indicator (`onGloballyPositioned` + `Animatable` with `Spring.DampingRatioLowBouncy`), and a `44.dp` circular `+` quick-pick button.
 - **Bottom Clearance**: Every scrollable tab (`HomeScreen`, `ToolsScreen`, `FilesScreen`) must include `bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp` in `contentPadding` so content scrolls cleanly above `FloatingDock`.
 - **Start Tab Return**: Navigate back to `Screen.Home.route` using `navController.popBackStack(Screen.Home.route, inclusive = false)` rather than `navigate` + `restoreState = true`.
+- **Page Transitions**: `NavHost` uses direction-aware horizontal slide transitions (`slideInHorizontally` / `slideOutHorizontally`, `280ms`, `FastOutSlowInEasing`) ordered by `Home (0) < Tools (1) < Files (2) < Workspace (3)` instead of default fade transitions.
 
 ## 3. Workspace Scaffold & Templates (`WorkspaceScaffold.kt`, `WorkspaceFormSheet.kt`, `WorkspaceViewModel.kt`)
 - **Nested TopAppBar**: Set `windowInsets = WindowInsets(0, 0, 0, 0)` on `WorkspaceScreen`'s `TopAppBar` (the outer `Scaffold` already applies status bar padding) and `maxLines = 1, overflow = TextOverflow.Ellipsis` on title/subtitle.
