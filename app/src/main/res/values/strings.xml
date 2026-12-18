@@ -15,12 +15,12 @@
     <string name="action_pick_file">+ Pilih File</string>
     <string name="action_scan">Pindai</string>
     <string name="section_quick_shortcuts">Akses Cepat</string>
-    <string name="action_all_tools">Semua (38)</string>
+    <string name="action_all_tools">Semua (31)</string>
     <string name="section_recent_files">Terakhir Diproses</string>
     <string name="empty_recent_files">Belum ada file yang diproses. Pilih file atau alat untuk memulai.</string>
 
     <!-- Tools Screen -->
-    <string name="search_tools_hint">Cari 38 alat PDF &amp; dokumen...</string>
+    <string name="search_tools_hint">Cari 31 alat PDF &amp; dokumen...</string>
     <string name="no_tools_found">Alat tidak ditemukan</string>
 
     <!-- Categories -->
@@ -29,7 +29,6 @@
     <string name="cat_convert">Konversi</string>
     <string name="cat_images">Gambar</string>
     <string name="cat_security">Keamanan &amp; Kompresi</string>
-    <string name="cat_markdown">Markdown</string>
 
     <!-- Files & Settings -->
     <string name="files_title">File Lokal</string>
@@ -139,20 +138,4 @@
     <string name="tool_repair_pdf_desc">Pulihkan struktur dan tabel xref PDF</string>
     <string name="tool_compare_pdf">Bandingkan PDF</string>
     <string name="tool_compare_pdf_desc">Bandingkan isi dua versi PDF</string>
-
-    <!-- 6. Markdown (7) -->
-    <string name="tool_pdf_to_md">PDF ke Markdown</string>
-    <string name="tool_pdf_to_md_desc">Ekstrak isi PDF ke format .md</string>
-    <string name="tool_word_to_md">Word ke Markdown</string>
-    <string name="tool_word_to_md_desc">Konversi .docx menjadi teks Markdown</string>
-    <string name="tool_excel_to_md">Excel ke Markdown</string>
-    <string name="tool_excel_to_md_desc">Ubah sheet .xlsx menjadi tabel Markdown</string>
-    <string name="tool_ppt_to_md">PPT ke Markdown</string>
-    <string name="tool_ppt_to_md_desc">Ekstrak teks slide .pptx ke Markdown</string>
-    <string name="tool_image_to_md">Gambar ke Markdown</string>
-    <string name="tool_image_to_md_desc">OCR teks gambar offline ke Markdown</string>
-    <string name="tool_html_to_md">HTML ke Markdown</string>
-    <string name="tool_html_to_md_desc">Konversi dokumen HTML menjadi Markdown</string>
-    <string name="tool_epub_to_md">EPUB ke Markdown</string>
-    <string name="tool_epub_to_md_desc">Ekstrak buku .epub menjadi Markdown</string>
 </resources>

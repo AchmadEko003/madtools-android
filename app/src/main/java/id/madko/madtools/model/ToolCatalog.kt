@@ -44,8 +44,7 @@ enum class ToolCategory(@StringRes val titleRes: Int) {
     EDIT_FORM(R.string.cat_edit_form),
     CONVERT(R.string.cat_convert),
     IMAGES(R.string.cat_images),
-    SECURITY(R.string.cat_security),
-    MARKDOWN(R.string.cat_markdown)
+    SECURITY(R.string.cat_security)
 }
 
 enum class WorkspaceTemplate {
@@ -98,16 +97,7 @@ enum class ToolId(val routeKey: String) {
     PROTECT_PDF("protect_pdf"),
     UNLOCK_PDF("unlock_pdf"),
     REPAIR_PDF("repair_pdf"),
-    COMPARE_PDF("compare_pdf"),
-
-    // 6. Markdown (7)
-    PDF_TO_MD("pdf_to_md"),
-    WORD_TO_MD("word_to_md"),
-    EXCEL_TO_MD("excel_to_md"),
-    PPT_TO_MD("ppt_to_md"),
-    IMAGE_TO_MD("image_to_md"),
-    HTML_TO_MD("html_to_md"),
-    EPUB_TO_MD("epub_to_md");
+    COMPARE_PDF("compare_pdf");
 
     companion object {
         fun fromRouteKey(key: String?): ToolId? = entries.firstOrNull { it.routeKey == key }
@@ -432,71 +422,6 @@ object ToolCatalog {
             icon = Icons.Outlined.Compare,
             acceptedMimeTypes = pdfOnly,
             allowMultipleFiles = true
-        ),
-
-        // 6. Markdown (7)
-        ToolDefinition(
-            id = ToolId.PDF_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_pdf_to_md,
-            descRes = R.string.tool_pdf_to_md_desc,
-            icon = Icons.Outlined.Code,
-            acceptedMimeTypes = pdfOnly
-        ),
-        ToolDefinition(
-            id = ToolId.WORD_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_word_to_md,
-            descRes = R.string.tool_word_to_md_desc,
-            icon = Icons.Outlined.TextFields,
-            acceptedMimeTypes = wordMime
-        ),
-        ToolDefinition(
-            id = ToolId.EXCEL_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_excel_to_md,
-            descRes = R.string.tool_excel_to_md_desc,
-            icon = Icons.Outlined.TableChart,
-            acceptedMimeTypes = excelMime
-        ),
-        ToolDefinition(
-            id = ToolId.PPT_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_ppt_to_md,
-            descRes = R.string.tool_ppt_to_md_desc,
-            icon = Icons.Outlined.Slideshow,
-            acceptedMimeTypes = pptMime
-        ),
-        ToolDefinition(
-            id = ToolId.IMAGE_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_image_to_md,
-            descRes = R.string.tool_image_to_md_desc,
-            icon = Icons.Outlined.DocumentScanner,
-            acceptedMimeTypes = imagesOnly
-        ),
-        ToolDefinition(
-            id = ToolId.HTML_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_html_to_md,
-            descRes = R.string.tool_html_to_md_desc,
-            icon = Icons.Outlined.Html,
-            acceptedMimeTypes = htmlMime
-        ),
-        ToolDefinition(
-            id = ToolId.EPUB_TO_MD,
-            category = ToolCategory.MARKDOWN,
-            template = WorkspaceTemplate.CONVERSION_MARKDOWN,
-            titleRes = R.string.tool_epub_to_md,
-            descRes = R.string.tool_epub_to_md_desc,
-            icon = Icons.Outlined.Book,
-            acceptedMimeTypes = epubMime
         )
     )
 
@@ -506,7 +431,11 @@ object ToolCatalog {
         byId.getValue(ToolId.COMPRESS_PDF),
         byId.getValue(ToolId.MERGE_PDF),
         byId.getValue(ToolId.SIGN_PDF),
-        byId.getValue(ToolId.PDF_TO_WORD)
+        byId.getValue(ToolId.PDF_TO_WORD),
+        byId.getValue(ToolId.SPLIT_PDF),
+        byId.getValue(ToolId.IMAGES_TO_PDF),
+        byId.getValue(ToolId.WATERMARK_PDF),
+        byId.getValue(ToolId.PROTECT_PDF)
     )
 
     fun byCategory(category: ToolCategory): List<ToolDefinition> =

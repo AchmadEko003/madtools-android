@@ -53,8 +53,7 @@ fun ConversionMarkdownTemplate(
     val isPdfSource = toolId in setOf(
         ToolId.PDF_TO_WORD,
         ToolId.PDF_TO_EXCEL,
-        ToolId.PDF_TO_PPT,
-        ToolId.PDF_TO_MD
+        ToolId.PDF_TO_PPT
     )
 
     Column(
@@ -69,7 +68,7 @@ fun ConversionMarkdownTemplate(
             ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        if (toolId == ToolId.WEB_TO_PDF || toolId == ToolId.HTML_TO_MD) {
+        if (toolId == ToolId.WEB_TO_PDF) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surface,

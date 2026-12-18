@@ -96,7 +96,6 @@ fun MadToolsNavGraph(
                     first.name.endsWith(".xlsx", true) -> ToolId.EXCEL_TO_PDF
                     first.name.endsWith(".pptx", true) -> ToolId.PPT_TO_PDF
                     first.name.endsWith(".html", true) -> ToolId.WEB_TO_PDF
-                    first.name.endsWith(".epub", true) -> ToolId.EPUB_TO_MD
                     imported.size > 1 -> ToolId.MERGE_PDF
                     else -> ToolId.COMPRESS_PDF
                 }

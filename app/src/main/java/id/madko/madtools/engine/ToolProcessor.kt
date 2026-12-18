@@ -20,7 +20,6 @@ class ToolProcessor(
     private val imageEngine = PdfImageEngine()
     val editForm = PdfEditFormEngine()
     private val office = OfficeConverterEngine()
-    private val markdownOcr = MarkdownOcrEngine(context)
     private val webToPdf = WebToPdfEngine(context)
 
     suspend fun process(
@@ -157,7 +156,13 @@ class ToolProcessor(
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("redacted", ".pdf")
                 withContext(Dispatchers.IO) {
-                    editForm.redactPdf(input, options.targetPageIndex, options.overlayBox, tmp)
+                    editForm.redactPdf(
+                        inputFile = input,
+                        pageIndex = options.targetPageIndex,
+                        box = options.overlayBox,
+                        style = options.redactStyle,
+                        outputFile = tmp
+                    )
                 }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_redacted.pdf", "application/pdf")
                 ProcessOutcome(saved, saved.name, "Redacted area on page ${options.targetPageIndex + 1}")
@@ -370,65 +375,7 @@ class ToolProcessor(
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_compare.txt", "text/plain")
                 ProcessOutcome(saved, saved.name, "Comparison complete", diffText = diff)
             }
-
-            // 6. Markdown (7)
-            ToolId.PDF_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No PDF file selected" }
-                val md = withContext(Dispatchers.IO) { markdownOcr.pdfToMarkdown(input) }
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.WORD_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No Word file selected" }
-                val md = withContext(Dispatchers.IO) { office.wordToMarkdown(input) }
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.EXCEL_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No Excel file selected" }
-                val md = withContext(Dispatchers.IO) { office.excelToMarkdown(input) }
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.PPT_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No PowerPoint file selected" }
-                val md = withContext(Dispatchers.IO) { office.pptToMarkdown(input) }
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.IMAGE_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No image selected" }
-                val md = markdownOcr.imageToMarkdown(input)
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.HTML_TO_MD -> {
-                val md = if (firstFile != null) {
-                    withContext(Dispatchers.IO) { markdownOcr.htmlFileToMarkdown(firstFile) }
-                } else {
-                    markdownOcr.htmlToMarkdown(options.htmlContent)
-                }
-                saveMarkdownOutcome(baseName, md)
-            }
-
-            ToolId.EPUB_TO_MD -> {
-                val input = requireNotNull(firstFile) { "No EPUB file selected" }
-                val md = withContext(Dispatchers.IO) { markdownOcr.epubToMarkdown(input) }
-                saveMarkdownOutcome(baseName, md)
-            }
         }
-    }
-
-    private suspend fun saveMarkdownOutcome(baseName: String, md: String): ProcessOutcome {
-        val tmp = fileRepository.createTempFile("md", ".md")
-        withContext(Dispatchers.IO) { tmp.writeText(md, Charsets.UTF_8) }
-        val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}.md", "text/markdown")
-        return ProcessOutcome(
-            outputFile = saved,
-            outputFileName = saved.name,
-            summary = "Generated Markdown (${md.length} chars)",
-            markdownText = md
-        )
     }
 
     private fun createFallbackSignatureBitmap(): Bitmap {

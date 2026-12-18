@@ -164,7 +164,7 @@ class WorkspaceViewModel(
 
     fun processNow() {
         val docs = currentFiles
-        if (docs.isEmpty() && toolId != ToolId.WEB_TO_PDF && toolId != ToolId.HTML_TO_MD) return
+        if (docs.isEmpty() && toolId != ToolId.WEB_TO_PDF) return
 
         viewModelScope.launch {
             _state.value = WorkspaceState.Processing(0.15f, "Processing locally...")

@@ -54,6 +54,7 @@ import id.madko.madtools.engine.ImageExportFormat
 import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PaperSize
+import id.madko.madtools.engine.RedactStyle
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.ToolCatalog
@@ -63,6 +64,7 @@ import kotlin.math.roundToInt
 fun toolHasFormSheet(toolId: ToolId): Boolean = toolId in setOf(
     ToolId.SIGN_PDF,
     ToolId.WATERMARK_PDF,
+    ToolId.REDACT_PDF,
     ToolId.FILL_FORM,
     ToolId.CREATE_FORM,
     ToolId.EDIT_TEXT,
@@ -73,8 +75,7 @@ fun toolHasFormSheet(toolId: ToolId): Boolean = toolId in setOf(
     ToolId.PAGE_LAYOUT,
     ToolId.PDF_TO_IMAGES,
     ToolId.EXTRACT_IMAGES,
-    ToolId.WEB_TO_PDF,
-    ToolId.HTML_TO_MD
+    ToolId.WEB_TO_PDF
 )
 
 fun toolMissingRequiredInput(toolId: ToolId, options: ToolOptions): Boolean = when (toolId) {
@@ -309,6 +310,27 @@ fun WorkspaceFormSheet(
                         )
                     }
 
+                    ToolId.REDACT_PDF -> {
+                        Text("Tampilan Hasil Redaksi", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = options.redactStyle == RedactStyle.BLACK,
+                                onClick = { onUpdateOptions { it.copy(redactStyle = RedactStyle.BLACK) } },
+                                label = { Text("Kotak Hitam") }
+                            )
+                            FilterChip(
+                                selected = options.redactStyle == RedactStyle.BLANK,
+                                onClick = { onUpdateOptions { it.copy(redactStyle = RedactStyle.BLANK) } },
+                                label = { Text("Kosong Bersih") }
+                            )
+                        }
+                        Text(
+                            text = "Teks dan tautan di dalam area kotak akan dihapus permanen dari PDF.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
                     ToolId.FILL_FORM -> {
                         if (options.formFieldValues.isEmpty()) {
                             Text(
@@ -458,7 +480,7 @@ fun WorkspaceFormSheet(
                         }
                     }
 
-                    ToolId.WEB_TO_PDF, ToolId.HTML_TO_MD -> {
+                    ToolId.WEB_TO_PDF -> {
                         OutlinedTextField(
                             value = options.htmlContent,
                             onValueChange = { html -> onUpdateOptions { it.copy(htmlContent = html) } },
@@ -467,16 +489,14 @@ fun WorkspaceFormSheet(
                             maxLines = 10,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        if (toolId == ToolId.WEB_TO_PDF) {
-                            Text("Ukuran Kertas", style = MaterialTheme.typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                PaperSize.entries.forEach { size ->
-                                    FilterChip(
-                                        selected = options.paperSize == size,
-                                        onClick = { onUpdateOptions { it.copy(paperSize = size) } },
-                                        label = { Text(size.name) }
-                                    )
-                                }
+                        Text("Ukuran Kertas", style = MaterialTheme.typography.labelMedium)
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PaperSize.entries.forEach { size ->
+                                FilterChip(
+                                    selected = options.paperSize == size,
+                                    onClick = { onUpdateOptions { it.copy(paperSize = size) } },
+                                    label = { Text(size.name) }
+                                )
                             }
                         }
                     }

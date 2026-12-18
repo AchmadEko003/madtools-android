@@ -2,9 +2,20 @@ package id.madko.madtools.engine
 
 import android.graphics.Bitmap
 import android.graphics.Color
+import com.tom_roush.pdfbox.contentstream.operator.Operator
+import com.tom_roush.pdfbox.cos.COSArray
+import com.tom_roush.pdfbox.cos.COSFloat
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSNumber
+import com.tom_roush.pdfbox.cos.COSString
+import com.tom_roush.pdfbox.pdfparser.PDFStreamParser
+import com.tom_roush.pdfbox.pdfwriter.ContentStreamWriter
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.common.PDStream
+import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
@@ -124,6 +135,7 @@ class PdfEditFormEngine {
         inputFile: File,
         pageIndex: Int,
         box: NormalizedBox,
+        style: RedactStyle = RedactStyle.BLACK,
         outputFile: File
     ) {
         PDDocument.load(inputFile).use { doc ->
@@ -135,7 +147,21 @@ class PdfEditFormEngine {
             val rectH = mediaBox.height * box.height.coerceIn(0.02f, 0.9f)
             val rectX = mediaBox.lowerLeftX + mediaBox.width * box.left.coerceIn(0f, 1f)
             val rectY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
+            val redactRect = PDRectangle(rectX, rectY, rectW, rectH)
 
+            // 1. Permanently strip text operators overlapping the redacted region
+            stripTextInRect(doc, page, redactRect)
+
+            // 2. Remove annotations (e.g., links/widgets) inside the redacted region
+            runCatching {
+                val kept = page.annotations.filter { ann ->
+                    val r = ann.rectangle ?: return@filter true
+                    !rectsOverlap(r, redactRect)
+                }
+                page.annotations = kept
+            }
+
+            // 3. Draw visual redaction fill (solid black or clean white blank)
             PDPageContentStream(
                 doc,
                 page,
@@ -143,12 +169,230 @@ class PdfEditFormEngine {
                 true,
                 true
             ).use { cs ->
-                cs.setNonStrokingColor(0, 0, 0)
+                if (style == RedactStyle.BLANK) {
+                    cs.setNonStrokingColor(255, 255, 255)
+                } else {
+                    cs.setNonStrokingColor(0, 0, 0)
+                }
                 cs.addRect(rectX, rectY, rectW, rectH)
                 cs.fill()
             }
             doc.save(outputFile)
         }
+    }
+
+    private fun rectsOverlap(a: PDRectangle, b: PDRectangle): Boolean {
+        return a.lowerLeftX <= b.upperRightX &&
+            a.upperRightX >= b.lowerLeftX &&
+            a.lowerLeftY <= b.upperRightY &&
+            a.upperRightY >= b.lowerLeftY
+    }
+
+    private fun stripTextInRect(doc: PDDocument, page: PDPage, redactRect: PDRectangle) {
+        val parser = PDFStreamParser(page)
+        parser.parse()
+        val tokens = parser.tokens ?: return
+        val outTokens = ArrayList<Any>(tokens.size)
+        val operands = ArrayList<Any>()
+
+        val ctmStack = ArrayDeque<Matrix>()
+        var ctm = Matrix()
+        var textMatrix = Matrix()
+        var textLineMatrix = Matrix()
+        var textLeading = 0f
+        var currentFont: PDFont? = null
+        var currentFontSize = 12f
+
+        fun estimateWidth(cosStr: COSString, scaleX: Float): Float {
+            val bytes = cosStr.bytes
+            if (bytes.isEmpty()) return 0f
+            val font = currentFont
+            val w1000 = if (font != null) {
+                runCatching {
+                    var sum = 0f
+                    for (b in bytes) {
+                        sum += font.getWidth(b.toInt() and 0xFF)
+                    }
+                    sum
+                }.getOrElse { bytes.size * 500f }
+            } else {
+                bytes.size * 500f
+            }
+            return (w1000 / 1000f) * currentFontSize * kotlin.math.abs(scaleX).coerceAtLeast(0.01f)
+        }
+
+        fun overlapsRect(x: Float, y: Float, width: Float, height: Float): Boolean {
+            val xEnd = x + width.coerceAtLeast(4f)
+            val yMin = y - height * 0.25f
+            val yMax = y + height * 0.85f
+            val horiz = xEnd >= redactRect.lowerLeftX && x <= redactRect.upperRightX
+            val vert = yMax >= redactRect.lowerLeftY && yMin <= redactRect.upperRightY
+            return horiz && vert
+        }
+
+        for (token in tokens) {
+            if (token !is Operator) {
+                operands.add(token)
+                continue
+            }
+
+            when (token.name) {
+                "q" -> {
+                    ctmStack.addLast(ctm.clone())
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "Q" -> {
+                    if (ctmStack.isNotEmpty()) ctm = ctmStack.removeLast()
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "cm" -> {
+                    if (operands.size >= 6) {
+                        val nums = operands.takeLast(6).mapNotNull { (it as? COSNumber)?.floatValue() }
+                        if (nums.size == 6) {
+                            ctm = Matrix(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]).multiply(ctm)
+                        }
+                    }
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "BT" -> {
+                    textMatrix = Matrix()
+                    textLineMatrix = Matrix()
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "Tf" -> {
+                    val fontName = operands.getOrNull(0) as? COSName
+                    val fontSizeNum = operands.getOrNull(1) as? COSNumber
+                    if (fontName != null) {
+                        currentFont = runCatching { page.resources?.getFont(fontName) }.getOrNull()
+                    }
+                    if (fontSizeNum != null) {
+                        currentFontSize = fontSizeNum.floatValue()
+                    }
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "TL" -> {
+                    (operands.lastOrNull() as? COSNumber)?.let { textLeading = it.floatValue() }
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "Tm" -> {
+                    if (operands.size >= 6) {
+                        val nums = operands.takeLast(6).mapNotNull { (it as? COSNumber)?.floatValue() }
+                        if (nums.size == 6) {
+                            val m = Matrix(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5])
+                            textMatrix = m
+                            textLineMatrix = m.clone()
+                        }
+                    }
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "Td", "TD" -> {
+                    val tx = (operands.getOrNull(0) as? COSNumber)?.floatValue() ?: 0f
+                    val ty = (operands.getOrNull(1) as? COSNumber)?.floatValue() ?: 0f
+                    if (token.name == "TD") textLeading = -ty
+                    textLineMatrix = Matrix.getTranslateInstance(tx, ty).multiply(textLineMatrix)
+                    textMatrix = textLineMatrix.clone()
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "T*" -> {
+                    textLineMatrix = Matrix.getTranslateInstance(0f, -textLeading).multiply(textLineMatrix)
+                    textMatrix = textLineMatrix.clone()
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+                "Tj", "'", "\"" -> {
+                    if (token.name == "'" || token.name == "\"") {
+                        textLineMatrix = Matrix.getTranslateInstance(0f, -textLeading).multiply(textLineMatrix)
+                        textMatrix = textLineMatrix.clone()
+                    }
+                    val cosStr = operands.lastOrNull() as? COSString
+                    val render = textMatrix.multiply(ctm)
+                    val x = render.translateX
+                    val y = render.translateY
+                    val glyphH = kotlin.math.abs(currentFontSize * render.scalingFactorY).coerceAtLeast(8f)
+                    val strW = if (cosStr != null) estimateWidth(cosStr, render.scalingFactorX) else 0f
+                    if (cosStr != null && overlapsRect(x, y, strW, glyphH)) {
+                        if (token.name == "'" || token.name == "\"") {
+                            outTokens.add(Operator.getOperator("T*"))
+                        }
+                        // Skip the text string & operator to permanently remove it
+                    } else {
+                        outTokens.addAll(operands)
+                        outTokens.add(token)
+                    }
+                    if (strW > 0f) {
+                        textMatrix = Matrix.getTranslateInstance(strW / kotlin.math.abs(ctm.scalingFactorX).coerceAtLeast(0.01f), 0f)
+                            .multiply(textMatrix)
+                    }
+                }
+                "TJ" -> {
+                    val arr = operands.lastOrNull() as? COSArray
+                    if (arr == null) {
+                        outTokens.addAll(operands)
+                        outTokens.add(token)
+                    } else {
+                        val render = textMatrix.multiply(ctm)
+                        val baseX = render.translateX
+                        val baseY = render.translateY
+                        val scaleX = kotlin.math.abs(render.scalingFactorX).coerceAtLeast(0.01f)
+                        val glyphH = kotlin.math.abs(currentFontSize * render.scalingFactorY).coerceAtLeast(8f)
+                        var cursorX = 0f
+                        val newArr = COSArray()
+                        var hasRemainingText = false
+
+                        for (el in arr) {
+                            when (el) {
+                                is COSNumber -> {
+                                    cursorX -= (el.floatValue() / 1000f) * currentFontSize * scaleX
+                                    newArr.add(el)
+                                }
+                                is COSString -> {
+                                    val w = estimateWidth(el, render.scalingFactorX)
+                                    if (overlapsRect(baseX + cursorX, baseY, w, glyphH)) {
+                                        val kern = -(w / (currentFontSize * scaleX).coerceAtLeast(0.01f)) * 1000f
+                                        if (kern != 0f) newArr.add(COSFloat(kern))
+                                    } else {
+                                        newArr.add(el)
+                                        hasRemainingText = true
+                                    }
+                                    cursorX += w
+                                }
+                                else -> newArr.add(el)
+                            }
+                        }
+
+                        if (hasRemainingText) {
+                            outTokens.add(newArr)
+                            outTokens.add(token)
+                        }
+                        if (cursorX != 0f) {
+                            textMatrix = Matrix.getTranslateInstance(
+                                cursorX / kotlin.math.abs(ctm.scalingFactorX).coerceAtLeast(0.01f),
+                                0f
+                            ).multiply(textMatrix)
+                        }
+                    }
+                }
+                else -> {
+                    outTokens.addAll(operands)
+                    outTokens.add(token)
+                }
+            }
+            operands.clear()
+        }
+
+        val newStream = PDStream(doc)
+        newStream.createOutputStream(COSName.FLATE_DECODE).use { os ->
+            ContentStreamWriter(os).writeTokens(outTokens)
+        }
+        page.setContents(newStream)
     }
 
     fun readFormFields(inputFile: File): Map<String, String> {

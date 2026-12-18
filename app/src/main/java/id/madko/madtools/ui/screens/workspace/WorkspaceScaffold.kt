@@ -227,7 +227,7 @@ fun WorkspaceScreen(
         ) {
             when (val s = state) {
                 is WorkspaceState.Empty -> {
-                    if (toolId == ToolId.WEB_TO_PDF || toolId == ToolId.HTML_TO_MD) {
+                    if (toolId == ToolId.WEB_TO_PDF) {
                         Box(modifier = Modifier.fillMaxSize()) {
                             ConversionMarkdownTemplate(
                                 toolId = toolId,

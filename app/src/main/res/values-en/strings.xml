@@ -15,12 +15,12 @@
     <string name="action_pick_file">+ Pick File</string>
     <string name="action_scan">Scan</string>
     <string name="section_quick_shortcuts">Quick Shortcuts</string>
-    <string name="action_all_tools">All (38)</string>
+    <string name="action_all_tools">All (31)</string>
     <string name="section_recent_files">Recently Processed</string>
     <string name="empty_recent_files">No processed files yet. Pick a file or tool to get started.</string>
 
     <!-- Tools Screen -->
-    <string name="search_tools_hint">Search 38 PDF &amp; document tools...</string>
+    <string name="search_tools_hint">Search 31 PDF &amp; document tools...</string>
     <string name="no_tools_found">No matching tools found</string>
 
     <!-- Categories -->
@@ -29,7 +29,6 @@
     <string name="cat_convert">Convert</string>
     <string name="cat_images">Images</string>
     <string name="cat_security">Security &amp; Compression</string>
-    <string name="cat_markdown">Markdown</string>
 
     <!-- Files & Settings -->
     <string name="files_title">Local Files</string>
@@ -139,20 +138,4 @@
     <string name="tool_repair_pdf_desc">Recover PDF structure and xref table</string>
     <string name="tool_compare_pdf">Compare PDF</string>
     <string name="tool_compare_pdf_desc">Compare two PDF document versions</string>
-
-    <!-- 6. Markdown (7) -->
-    <string name="tool_pdf_to_md">PDF to Markdown</string>
-    <string name="tool_pdf_to_md_desc">Extract PDF content to .md format</string>
-    <string name="tool_word_to_md">Word to Markdown</string>
-    <string name="tool_word_to_md_desc">Convert .docx into Markdown text</string>
-    <string name="tool_excel_to_md">Excel to Markdown</string>
-    <string name="tool_excel_to_md_desc">Turn .xlsx sheets into Markdown tables</string>
-    <string name="tool_ppt_to_md">PPT to Markdown</string>
-    <string name="tool_ppt_to_md_desc">Extract .pptx slide text to Markdown</string>
-    <string name="tool_image_to_md">Image to Markdown</string>
-    <string name="tool_image_to_md_desc">Offline OCR image text to Markdown</string>
-    <string name="tool_html_to_md">HTML to Markdown</string>
-    <string name="tool_html_to_md_desc">Convert HTML documents to Markdown</string>
-    <string name="tool_epub_to_md">EPUB to Markdown</string>
-    <string name="tool_epub_to_md_desc">Extract .epub books into Markdown</string>
 </resources>

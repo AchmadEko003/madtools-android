@@ -36,6 +36,11 @@ enum class WatermarkMode {
     IMAGE
 }
 
+enum class RedactStyle {
+    BLACK,
+    BLANK
+}
+
 data class NormalizedBox(
     val left: Float = 0.25f,
     val top: Float = 0.65f,
@@ -64,6 +69,7 @@ data class ToolOptions(
     val watermarkOpacity: Float = 0.28f,
     val watermarkRotation: Float = 315f,
     val watermarkScale: Float = 1.0f,
+    val redactStyle: RedactStyle = RedactStyle.BLACK,
     val formFieldName: String = "field_1",
     val formFieldValues: Map<String, String> = emptyMap(),
 

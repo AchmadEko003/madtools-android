@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
+import id.madko.madtools.engine.RedactStyle
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.PickedDocument
@@ -221,7 +222,11 @@ fun InteractiveCanvasTemplate(
                                 .clip(RoundedCornerShape(6.dp))
                                 .background(
                                     when (toolId) {
-                                        ToolId.REDACT_PDF -> Color.Black.copy(alpha = 0.88f)
+                                        ToolId.REDACT_PDF -> if (options.redactStyle == RedactStyle.BLANK) {
+                                            Color.White.copy(alpha = 0.88f)
+                                        } else {
+                                            Color.Black.copy(alpha = 0.88f)
+                                        }
                                         ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                         ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
                                         else -> Color.Transparent
@@ -259,8 +264,11 @@ fun InteractiveCanvasTemplate(
                                         else -> options.formFieldName
                                     },
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (toolId == ToolId.REDACT_PDF) Color.White
-                                    else MaterialTheme.colorScheme.primary
+                                    color = if (toolId == ToolId.REDACT_PDF) {
+                                        if (options.redactStyle == RedactStyle.BLANK) Color.Black else Color.White
+                                    } else {
+                                        MaterialTheme.colorScheme.primary
+                                    }
                                 )
                             }
 
