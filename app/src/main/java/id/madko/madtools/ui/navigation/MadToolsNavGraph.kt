@@ -3,6 +3,7 @@ package id.madko.madtools.ui.navigation
 import android.content.Context
 import android.net.Uri
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -12,10 +13,13 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -24,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -69,7 +72,9 @@ fun MadToolsNavGraph(
     var selectedFileForSheet by remember { mutableStateOf<LocalFileItem?>(null) }
     var preloadedDocs by remember { mutableStateOf<List<PickedDocument>>(emptyList()) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
+    var focusToolsSearchTrigger by remember { mutableIntStateOf(0) }
 
+    val pagerState = rememberPagerState(initialPage = 0, pageCount = { DockTab.entries.size })
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -139,16 +144,8 @@ fun MadToolsNavGraph(
         }
     }
 
-    val navigateToTab: (String, Boolean) -> Unit = { route, restore ->
-        if (route == Screen.Home.route) {
-            navController.popBackStack(Screen.Home.route, inclusive = false)
-        } else {
-            navController.navigate(route) {
-                popUpTo(navController.graph.findStartDestination().id) { saveState = restore }
-                launchSingleTop = true
-                restoreState = restore
-            }
-        }
+    BackHandler(enabled = showBottomBar && pagerState.currentPage != 0) {
+        scope.launch { pagerState.animateScrollToPage(0) }
     }
 
     Scaffold { innerPadding ->
@@ -159,7 +156,7 @@ fun MadToolsNavGraph(
             )
             NavHost(
                 navController = navController,
-                startDestination = Screen.Home.route,
+                startDestination = Screen.Main.route,
                 enterTransition = {
                     val forward = routeOrder(targetState.destination.route) >= routeOrder(initialState.destination.route)
                     slideInHorizontally(animationSpec = slideSpec) { width -> if (forward) width else -width }
@@ -180,62 +177,60 @@ fun MadToolsNavGraph(
                     .fillMaxSize()
                     .padding(top = innerPadding.calculateTopPadding())
             ) {
-            composable(Screen.Home.route) {
-                HomeScreen(
-                    recentFiles = savedFiles,
-                    onSearchClick = {
-                        navigateToTab(Screen.Tools.createRoute(focusSearch = true), false)
-                    },
-                    onPickFileClick = {
-                        homeFilePicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
-                    },
-                    onScanClick = {
-                        val photoFile = container.fileRepository.createTempFile("scan", ".jpg")
-                        pendingCameraFile = photoFile
-                        val uri = container.fileRepository.getShareUri(photoFile)
-                        runCatching { cameraLauncher.launch(uri) }.onFailure {
-                            Toast.makeText(context, "Camera unavailable", Toast.LENGTH_SHORT).show()
-                        }
-                    },
-                    onToolClick = { toolId ->
-                        preloadedDocs = emptyList()
-                        navController.navigate(Screen.Workspace.createRoute(toolId))
-                    },
-                    onAllToolsClick = {
-                        navigateToTab(Screen.Tools.createRoute(false), true)
-                    },
-                    onFileClick = { file ->
-                        selectedFileForSheet = file
-                    }
-                )
-            }
+            composable(Screen.Main.route) {
+                HorizontalPager(
+                    state = pagerState,
+                    beyondViewportPageCount = 1,
+                    modifier = Modifier.fillMaxSize()
+                ) { page ->
+                    when (DockTab.entries[page]) {
+                        DockTab.HOME -> HomeScreen(
+                            recentFiles = savedFiles,
+                            onSearchClick = {
+                                focusToolsSearchTrigger++
+                                scope.launch { pagerState.animateScrollToPage(DockTab.TOOLS.ordinal) }
+                            },
+                            onPickFileClick = {
+                                homeFilePicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
+                            },
+                            onScanClick = {
+                                val photoFile = container.fileRepository.createTempFile("scan", ".jpg")
+                                pendingCameraFile = photoFile
+                                val uri = container.fileRepository.getShareUri(photoFile)
+                                runCatching { cameraLauncher.launch(uri) }.onFailure {
+                                    Toast.makeText(context, "Camera unavailable", Toast.LENGTH_SHORT).show()
+                                }
+                            },
+                            onToolClick = { toolId ->
+                                preloadedDocs = emptyList()
+                                navController.navigate(Screen.Workspace.createRoute(toolId))
+                            },
+                            onAllToolsClick = {
+                                scope.launch { pagerState.animateScrollToPage(DockTab.TOOLS.ordinal) }
+                            },
+                            onFileClick = { file ->
+                                selectedFileForSheet = file
+                            }
+                        )
 
-            composable(
-                route = Screen.Tools.route,
-                arguments = listOf(navArgument("focusSearch") {
-                    type = NavType.BoolType
-                    defaultValue = false
-                })
-            ) { entry ->
-                val focusSearch = entry.arguments?.getBoolean("focusSearch") ?: false
-                ToolsScreen(
-                    focusSearchOnOpen = focusSearch,
-                    onToolClick = { toolId ->
-                        preloadedDocs = emptyList()
-                        navController.navigate(Screen.Workspace.createRoute(toolId))
-                    }
-                )
-            }
+                        DockTab.TOOLS -> ToolsScreen(
+                            focusSearchTrigger = focusToolsSearchTrigger,
+                            onToolClick = { toolId ->
+                                preloadedDocs = emptyList()
+                                navController.navigate(Screen.Workspace.createRoute(toolId))
+                            }
+                        )
 
-            composable(Screen.Files.route) {
-                FilesScreen(
-                    files = savedFiles,
-                    settings = settings,
-                    onFileClick = { file -> selectedFileForSheet = file },
-                    onThemeChange = onThemeChange,
-                    onLanguageChange = onLanguageChange,
-                    onRamGuardToggle = onRamGuardToggle
-                )
+                        DockTab.FILES -> FilesScreen(
+                            files = savedFiles,
+                            settings = settings,
+                            onFileClick = { file -> selectedFileForSheet = file },
+                            onThemeChange = onThemeChange,
+                            onLanguageChange = onLanguageChange,
+                            onRamGuardToggle = onRamGuardToggle
+                        )
+                    }
+                }
             }
 
             composable(
@@ -278,20 +273,11 @@ fun MadToolsNavGraph(
         }
 
             if (showBottomBar) {
-                val selectedTab = when {
-                    currentRoute?.startsWith("tools") == true -> DockTab.TOOLS
-                    currentRoute == Screen.Files.route -> DockTab.FILES
-                    else -> DockTab.HOME
-                }
+                val selectedTab = DockTab.entries[pagerState.currentPage]
                 FloatingDock(
                     selectedTab = selectedTab,
                     onTabSelected = { tab ->
-                        val targetRoute = when (tab) {
-                            DockTab.HOME -> Screen.Home.route
-                            DockTab.TOOLS -> Screen.Tools.createRoute(false)
-                            DockTab.FILES -> Screen.Files.route
-                        }
-                        navigateToTab(targetRoute, true)
+                        scope.launch { pagerState.animateScrollToPage(tab.ordinal) }
                     },
                     onFabClick = {
                         homeFilePicker.launch(arrayOf("application/pdf", "image/*", "*/*"))
@@ -334,10 +320,7 @@ fun MadToolsNavGraph(
 }
 
 private fun routeOrder(route: String?): Int = when {
-    route == Screen.Home.route -> 0
-    route?.startsWith("tools") == true -> 1
-    route == Screen.Files.route -> 2
-    route?.startsWith("workspace") == true -> 3
+    route?.startsWith("workspace") == true -> 1
     else -> 0
 }
 

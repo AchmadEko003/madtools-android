@@ -10,16 +10,15 @@ description: >-
 # MadTools Android — Component, Style & Workflow Guide
 
 ## 1. Clean Native v3 Design System
-- **Light tokens** (`ui/theme/Color.kt`): Background `#F4F5F7`, Surface/Card `#FFFFFF`, Muted `#EDF0F2`, Primary `#115E46`, Accent Container `#E6F2EC`.
-- **Dark tokens**: Background `#0E1110`, Surface/Card `#171C1A`, Muted `#202724`, Primary `#52C49B`, Accent Container `#163529`.
+- **Light tokens** (`ui/theme/Color.kt`): Background `#F4F5F7`, Surface/Card `#FFFFFF`, Muted `#EDF0F2`, Primary `#1D9BF0`, Accent Container `#E3F3FE`.
+- **Dark tokens**: Background `#0E1217`, Surface/Card `#161C24`, Muted `#1F2732`, Primary `#4EB3F7`, Accent Container `#12334D`.
 - **Icons & Text**: Use Material `ImageVector` icons (`Icons.Outlined.*` / `Icons.Filled.*` / `Icons.AutoMirrored.*`). Never use emoji in UI strings or icons.
 - **Localization**: Keep all user-facing strings in `res/values/strings.xml` (ID) and `res/values-en/strings.xml` (EN).
 
 ## 2. Navigation & Floating Dock (`MadToolsNavGraph.kt`, `FloatingDock.kt`)
 - **Bottom Dock**: Use `FloatingDock` — a centered `CircleShape` `Surface` with `outlineVariant` border, icon-only `48.dp × 44.dp` tabs, a solid `primary` sliding pill indicator (`onGloballyPositioned` + `Animatable` with `Spring.DampingRatioLowBouncy`), and a `44.dp` circular `+` quick-pick button.
 - **Bottom Clearance**: Every scrollable tab (`HomeScreen`, `ToolsScreen`, `FilesScreen`) must include `bottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp` in `contentPadding` so content scrolls cleanly above `FloatingDock`.
-- **Start Tab Return**: Navigate back to `Screen.Home.route` using `navController.popBackStack(Screen.Home.route, inclusive = false)` rather than `navigate` + `restoreState = true`.
-- **Page Transitions**: `NavHost` uses direction-aware horizontal slide transitions (`slideInHorizontally` / `slideOutHorizontally`, `280ms`, `FastOutSlowInEasing`) ordered by `Home (0) < Tools (1) < Files (2) < Workspace (3)` instead of default fade transitions.
+- **Main Tab Pager & Transitions**: The 3 main tabs (`Home`, `Tools`, `Files`) live inside a `HorizontalPager(beyondViewportPageCount = 1)` on `Screen.Main` so all 3 tabs stay warm in memory with zero-lag swiping and `animateScrollToPage` from `FloatingDock`; `ToolsScreen` uses a virtualized 3-column `LazyVerticalGrid` with `GridItemSpan(maxLineSpan)` category headers and `remember`-cached filtering. `NavHost` uses direction-aware horizontal slide transitions (`slideInHorizontally` / `slideOutHorizontally`, `280ms`, `FastOutSlowInEasing`) between `Screen.Main` and `Screen.Workspace`.
 
 ## 3. Workspace Scaffold & Templates (`WorkspaceScaffold.kt`, `WorkspaceFormSheet.kt`, `WorkspaceViewModel.kt`)
 - **Nested TopAppBar**: Set `windowInsets = WindowInsets(0, 0, 0, 0)` on `WorkspaceScreen`'s `TopAppBar` (the outer `Scaffold` already applies status bar padding) and `maxLines = 1, overflow = TextOverflow.Ellipsis` on title/subtitle.

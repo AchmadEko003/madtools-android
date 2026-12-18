@@ -16,7 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
@@ -39,6 +42,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -52,31 +57,37 @@ import id.madko.madtools.model.ToolId
 
 @Composable
 fun ToolsScreen(
-    focusSearchOnOpen: Boolean,
+    focusSearchTrigger: Int = 0,
     onToolClick: (ToolId) -> Unit
 ) {
     var query by remember { mutableStateOf("") }
     val focusRequester = remember { FocusRequester() }
+    val context = LocalContext.current
+    val configuration = LocalConfiguration.current
 
-    LaunchedEffect(focusSearchOnOpen) {
-        if (focusSearchOnOpen) {
+    LaunchedEffect(focusSearchTrigger) {
+        if (focusSearchTrigger > 0) {
             runCatching { focusRequester.requestFocus() }
         }
     }
 
-    val localizedTitles = ToolCatalog.allTools.associate { tool ->
-        tool.id to (stringResource(tool.titleRes) to stringResource(tool.descRes))
+    val localizedTitles = remember(configuration) {
+        ToolCatalog.allTools.associate { tool ->
+            tool.id to (context.getString(tool.titleRes) to context.getString(tool.descRes))
+        }
     }
 
-    val filteredByCategory = ToolCategory.entries.mapNotNull { category ->
-        val tools = ToolCatalog.byCategory(category).filter { tool ->
-            if (query.isBlank()) true
-            else {
-                val (title, desc) = localizedTitles[tool.id] ?: ("" to "")
-                title.contains(query, ignoreCase = true) || desc.contains(query, ignoreCase = true)
+    val filteredByCategory = remember(query, localizedTitles) {
+        ToolCategory.entries.mapNotNull { category ->
+            val tools = ToolCatalog.byCategory(category).filter { tool ->
+                if (query.isBlank()) true
+                else {
+                    val (title, desc) = localizedTitles[tool.id] ?: ("" to "")
+                    title.contains(query, ignoreCase = true) || desc.contains(query, ignoreCase = true)
+                }
             }
+            if (tools.isEmpty()) null else category to tools
         }
-        if (tools.isEmpty()) null else category to tools
     }
 
     Column(
@@ -123,58 +134,42 @@ fun ToolsScreen(
             }
         } else {
             val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-            LazyColumn(
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(3),
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     top = 8.dp,
                     end = 16.dp,
                     bottom = navBottom + 96.dp
                 ),
-                verticalArrangement = Arrangement.spacedBy(20.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                filteredByCategory.forEach { (category, tools) ->
-                    item(key = category.name) {
-                        CategorySection(
-                            category = category,
-                            tools = tools,
-                            onToolClick = onToolClick
+                filteredByCategory.forEachIndexed { index, (category, tools) ->
+                    item(
+                        key = "cat_${category.name}",
+                        span = { GridItemSpan(maxLineSpan) },
+                        contentType = "header"
+                    ) {
+                        Text(
+                            text = "${stringResource(category.titleRes)} (${tools.size})",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onBackground,
+                            modifier = Modifier.padding(
+                                top = if (index == 0) 0.dp else 10.dp,
+                                bottom = 2.dp
+                            )
                         )
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CategorySection(
-    category: ToolCategory,
-    tools: List<ToolDefinition>,
-    onToolClick: (ToolId) -> Unit
-) {
-    Column {
-        Text(
-            text = "${stringResource(category.titleRes)} (${tools.size})",
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onBackground,
-            modifier = Modifier.padding(bottom = 10.dp)
-        )
-        val rows = tools.chunked(3)
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            rows.forEach { rowTools ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    rowTools.forEach { tool ->
+                    items(
+                        items = tools,
+                        key = { it.id.name },
+                        contentType = { "tool" }
+                    ) { tool ->
                         ToolGridItem(
                             tool = tool,
-                            modifier = Modifier.weight(1f),
                             onClick = { onToolClick(tool.id) }
                         )
-                    }
-                    repeat(3 - rowTools.size) {
-                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }
