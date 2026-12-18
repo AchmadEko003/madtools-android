@@ -78,7 +78,7 @@ fun ToolsScreen(
     }
 
     val filteredByCategory = remember(query, localizedTitles) {
-        ToolCategory.entries.mapNotNull { category ->
+        ToolCategory.entries.filterNot { it.isHidden }.mapNotNull { category ->
             val tools = ToolCatalog.byCategory(category).filter { tool ->
                 if (query.isBlank()) true
                 else {

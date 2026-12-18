@@ -15,12 +15,12 @@
     <string name="action_pick_file">+ Pick File</string>
     <string name="action_scan">Scan</string>
     <string name="section_quick_shortcuts">Quick Shortcuts</string>
-    <string name="action_all_tools">All (31)</string>
+    <string name="action_all_tools">All (24)</string>
     <string name="section_recent_files">Recently Processed</string>
     <string name="empty_recent_files">No processed files yet. Pick a file or tool to get started.</string>
 
     <!-- Tools Screen -->
-    <string name="search_tools_hint">Search 31 PDF &amp; document tools...</string>
+    <string name="search_tools_hint">Search 24 PDF &amp; document tools...</string>
     <string name="no_tools_found">No matching tools found</string>
 
     <!-- Categories -->

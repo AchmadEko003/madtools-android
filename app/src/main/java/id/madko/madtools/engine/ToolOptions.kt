@@ -41,6 +41,12 @@ enum class RedactStyle {
     BLANK
 }
 
+enum class SignPageScope {
+    CURRENT_PAGE,
+    SELECTED_PAGES,
+    ALL_PAGES
+}
+
 data class NormalizedBox(
     val left: Float = 0.25f,
     val top: Float = 0.65f,
@@ -63,6 +69,8 @@ data class ToolOptions(
     val targetPageIndex: Int = 0,
     val overlayBox: NormalizedBox = NormalizedBox(),
     val signatureBitmap: Bitmap? = null,
+    val signatureRotation: Float = 0f,
+    val signPageScope: SignPageScope = SignPageScope.CURRENT_PAGE,
     val watermarkMode: WatermarkMode = WatermarkMode.TEXT,
     val watermarkText: String = "CONFIDENTIAL",
     val watermarkBitmap: Bitmap? = null,

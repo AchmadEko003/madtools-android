@@ -15,12 +15,12 @@
     <string name="action_pick_file">+ Pilih File</string>
     <string name="action_scan">Pindai</string>
     <string name="section_quick_shortcuts">Akses Cepat</string>
-    <string name="action_all_tools">Semua (31)</string>
+    <string name="action_all_tools">Semua (24)</string>
     <string name="section_recent_files">Terakhir Diproses</string>
     <string name="empty_recent_files">Belum ada file yang diproses. Pilih file atau alat untuk memulai.</string>
 
     <!-- Tools Screen -->
-    <string name="search_tools_hint">Cari 31 alat PDF &amp; dokumen...</string>
+    <string name="search_tools_hint">Cari 24 alat PDF &amp; dokumen...</string>
     <string name="no_tools_found">Alat tidak ditemukan</string>
 
     <!-- Categories -->

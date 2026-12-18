@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,7 +23,10 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -60,6 +65,7 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -74,6 +80,7 @@ import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PaperSize
 import id.madko.madtools.engine.RedactStyle
+import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.ToolCatalog
@@ -108,6 +115,7 @@ fun toolMissingRequiredInput(toolId: ToolId, options: ToolOptions): Boolean = wh
 fun WorkspaceFormSheet(
     toolId: ToolId,
     options: ToolOptions,
+    pageCount: Int = 1,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
     onPickSignatureImage: () -> Unit = {},
     onPickWatermarkImage: () -> Unit = {},
@@ -155,11 +163,27 @@ fun WorkspaceFormSheet(
                         val strokes = remember { mutableStateListOf<List<Offset>>() }
                         var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
                         var padSize by remember { mutableStateOf(IntSize(600, 280)) }
+                        val penColors = remember {
+                            listOf(
+                                Color(0xFF111827),
+                                Color(0xFF1E3A8A),
+                                Color(0xFF1D9BF0),
+                                Color(0xFFDC2626),
+                                Color(0xFF15803D)
+                            )
+                        }
+                        val penWeights = remember { listOf(3f, 6f, 10f, 14f) }
+                        var selectedColor by remember { mutableStateOf(penColors.first()) }
+                        var selectedWidth by remember { mutableFloatStateOf(6f) }
+                        var stabilization by remember { mutableFloatStateOf(0.55f) }
 
-                        fun renderStrokesToBitmap(): Bitmap? {
+                        fun renderStrokesToBitmap(
+                            strokeColor: Color = selectedColor,
+                            strokeWidthPx: Float = selectedWidth
+                        ): Bitmap? {
                             val allPts = strokes.flatten()
                             if (allPts.isEmpty()) return null
-                            val strokePad = 8f
+                            val strokePad = (strokeWidthPx / 2f) + 6f
                             val minX = (allPts.minOf { it.x } - strokePad).coerceAtLeast(0f)
                             val minY = (allPts.minOf { it.y } - strokePad).coerceAtLeast(0f)
                             val maxX = (allPts.maxOf { it.x } + strokePad).coerceAtMost(padSize.width.toFloat().coerceAtLeast(1f))
@@ -171,23 +195,48 @@ fun WorkspaceFormSheet(
                             val canvas = AndroidCanvas(bmp)
                             canvas.translate(-minX, -minY)
                             val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                color = android.graphics.Color.BLACK
-                                strokeWidth = 6f
+                                color = strokeColor.toArgb()
+                                strokeWidth = strokeWidthPx
                                 style = Paint.Style.STROKE
                                 strokeCap = Paint.Cap.ROUND
                                 strokeJoin = Paint.Join.ROUND
                             }
                             strokes.forEach { pts ->
                                 if (pts.size > 1) {
-                                    val p = AndroidPath()
-                                    p.moveTo(pts.first().x, pts.first().y)
-                                    pts.drop(1).forEach { p.lineTo(it.x, it.y) }
+                                    val p = AndroidPath().apply {
+                                        moveTo(pts.first().x, pts.first().y)
+                                        for (i in 1 until pts.size - 1) {
+                                            val midX = (pts[i].x + pts[i + 1].x) / 2f
+                                            val midY = (pts[i].y + pts[i + 1].y) / 2f
+                                            quadTo(pts[i].x, pts[i].y, midX, midY)
+                                        }
+                                        lineTo(pts.last().x, pts.last().y)
+                                    }
                                     canvas.drawPath(p, paint)
                                 }
                             }
                             return bmp
                         }
 
+                        fun applyRenderedStrokes(
+                            strokeColor: Color = selectedColor,
+                            strokeWidthPx: Float = selectedWidth
+                        ) {
+                            renderStrokesToBitmap(strokeColor, strokeWidthPx)?.let { bmp ->
+                                onUpdateOptions { opt ->
+                                    val b = opt.overlayBox
+                                    val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
+                                    val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
+                                    val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
+                                    opt.copy(
+                                        signatureBitmap = bmp,
+                                        overlayBox = b.copy(top = clampedTop, height = fittedH)
+                                    )
+                                }
+                            }
+                        }
+
+                        var stabilizedPoint by remember { mutableStateOf(Offset.Zero) }
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -199,33 +248,46 @@ fun WorkspaceFormSheet(
                                     RoundedCornerShape(12.dp)
                                 )
                                 .onSizeChanged { padSize = it }
-                                .pointerInput(Unit) {
+                                .pointerInput(stabilization) {
+                                    val emaAlpha = (1f - stabilization * 0.85f).coerceIn(0.15f, 1f)
+                                    val minDistSq = (1f + stabilization * 3f).let { it * it }
                                     detectDragGestures(
                                         onDragStart = { offset ->
+                                            stabilizedPoint = offset
                                             activeStroke = listOf(offset)
                                         },
                                         onDrag = { change, _ ->
                                             change.consume()
-                                            activeStroke = activeStroke + change.position
+                                            val raw = change.position
+                                            val smoothed = Offset(
+                                                stabilizedPoint.x + (raw.x - stabilizedPoint.x) * emaAlpha,
+                                                stabilizedPoint.y + (raw.y - stabilizedPoint.y) * emaAlpha
+                                            )
+                                            stabilizedPoint = smoothed
+                                            val last = activeStroke.lastOrNull()
+                                            if (last == null) {
+                                                activeStroke = listOf(smoothed)
+                                            } else {
+                                                val dx = smoothed.x - last.x
+                                                val dy = smoothed.y - last.y
+                                                if (dx * dx + dy * dy >= minDistSq) {
+                                                    activeStroke = activeStroke + smoothed
+                                                }
+                                            }
                                         },
                                         onDragEnd = {
                                             if (activeStroke.isNotEmpty()) {
-                                                strokes.add(activeStroke)
-                                                activeStroke = emptyList()
-                                                renderStrokesToBitmap()?.let { bmp ->
-                                                    onUpdateOptions { opt ->
-                                                        val b = opt.overlayBox
-                                                        val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
-                                                        val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
-                                                        val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
-                                                        opt.copy(
-                                                            signatureBitmap = bmp,
-                                                            overlayBox = b.copy(top = clampedTop, height = fittedH)
-                                                        )
-                                                    }
+                                                val finalStroke = if (activeStroke.last() != stabilizedPoint) {
+                                                    activeStroke + stabilizedPoint
+                                                } else {
+                                                    activeStroke
                                                 }
+                                                strokes.add(finalStroke)
+                                                activeStroke = emptyList()
+                                                applyRenderedStrokes()
                                             }
-                                        }
+                                        },
+                                        onDragCancel = { activeStroke = emptyList() }
                                     )
                                 },
                             contentAlignment = Alignment.Center
@@ -255,18 +317,172 @@ fun WorkspaceFormSheet(
                                         if (pts.size > 1) {
                                             val path = Path().apply {
                                                 moveTo(pts.first().x, pts.first().y)
-                                                pts.drop(1).forEach { lineTo(it.x, it.y) }
+                                                for (i in 1 until pts.size - 1) {
+                                                    val midX = (pts[i].x + pts[i + 1].x) / 2f
+                                                    val midY = (pts[i].y + pts[i + 1].y) / 2f
+                                                    quadraticTo(pts[i].x, pts[i].y, midX, midY)
+                                                }
+                                                lineTo(pts.last().x, pts.last().y)
                                             }
                                             drawPath(
                                                 path = path,
-                                                color = Color.Black,
+                                                color = selectedColor,
                                                 style = Stroke(
-                                                    width = 6f,
+                                                    width = selectedWidth,
                                                     cap = StrokeCap.Round,
                                                     join = StrokeJoin.Round
                                                 )
                                             )
                                         }
+                                    }
+                                }
+                            }
+                        }
+
+                        // Color picker & Line weight controls for drawn signature
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                penColors.forEach { color ->
+                                    val isSelected = selectedColor == color
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape
+                                            )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(color)
+                                            .clickable {
+                                                selectedColor = color
+                                                if (strokes.isNotEmpty()) applyRenderedStrokes(strokeColor = color)
+                                            }
+                                    )
+                                }
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                penWeights.forEachIndexed { idx, w ->
+                                    val isSelected = selectedWidth == w
+                                    val dotDp = (4 + idx * 3).dp
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(
+                                                if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                                else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                            )
+                                            .border(
+                                                width = if (isSelected) 1.5.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape
+                                            )
+                                            .clickable {
+                                                selectedWidth = w
+                                                if (strokes.isNotEmpty()) applyRenderedStrokes(strokeWidthPx = w)
+                                            },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(dotDp)
+                                                .clip(CircleShape)
+                                                .background(selectedColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Stabilisasi",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Text(
+                                text = "${(stabilization * 100).roundToInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Slider(
+                            value = stabilization,
+                            onValueChange = { stabilization = it },
+                            valueRange = 0f..1f
+                        )
+
+                        if (pageCount > 1) {
+                            Text("Terapkan ke Halaman", style = MaterialTheme.typography.labelMedium)
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                FilterChip(
+                                    selected = options.signPageScope == SignPageScope.CURRENT_PAGE,
+                                    onClick = { onUpdateOptions { it.copy(signPageScope = SignPageScope.CURRENT_PAGE) } },
+                                    label = { Text("Hal. ${options.targetPageIndex + 1}") }
+                                )
+                                FilterChip(
+                                    selected = options.signPageScope == SignPageScope.SELECTED_PAGES,
+                                    onClick = {
+                                        onUpdateOptions { opt ->
+                                            val seeded = opt.selectedPageIndices.ifEmpty { listOf(opt.targetPageIndex) }
+                                            opt.copy(
+                                                signPageScope = SignPageScope.SELECTED_PAGES,
+                                                selectedPageIndices = seeded
+                                            )
+                                        }
+                                    },
+                                    label = { Text("Pilih") }
+                                )
+                                FilterChip(
+                                    selected = options.signPageScope == SignPageScope.ALL_PAGES,
+                                    onClick = { onUpdateOptions { it.copy(signPageScope = SignPageScope.ALL_PAGES) } },
+                                    label = { Text("Semua ($pageCount)") }
+                                )
+                            }
+
+                            if (options.signPageScope == SignPageScope.SELECTED_PAGES) {
+                                val pagesList = remember(pageCount) { (0 until pageCount).toList() }
+                                LazyRow(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    items(pagesList, key = { it }) { idx ->
+                                        val selected = idx in options.selectedPageIndices
+                                        FilterChip(
+                                            selected = selected,
+                                            onClick = {
+                                                onUpdateOptions { opt ->
+                                                    val next = if (idx in opt.selectedPageIndices) {
+                                                        (opt.selectedPageIndices - idx).ifEmpty { listOf(idx) }
+                                                    } else {
+                                                        (opt.selectedPageIndices + idx).sorted()
+                                                    }
+                                                    opt.copy(selectedPageIndices = next)
+                                                }
+                                            },
+                                            label = { Text("${idx + 1}") }
+                                        )
                                     }
                                 }
                             }

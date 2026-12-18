@@ -127,10 +127,24 @@ class ToolProcessor(
                 val sigBmp = options.signatureBitmap ?: createFallbackSignatureBitmap()
                 val tmp = fileRepository.createTempFile("signed", ".pdf")
                 withContext(Dispatchers.IO) {
-                    editForm.signPdf(input, sigBmp, options.targetPageIndex, options.overlayBox, tmp)
+                    editForm.signPdf(
+                        inputFile = input,
+                        signatureBitmap = sigBmp,
+                        pageIndex = options.targetPageIndex,
+                        signPageScope = options.signPageScope,
+                        selectedPageIndices = options.selectedPageIndices,
+                        box = options.overlayBox,
+                        rotationDegrees = options.signatureRotation,
+                        outputFile = tmp
+                    )
                 }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_signed.pdf", "application/pdf")
-                ProcessOutcome(saved, saved.name, "Signed on page ${options.targetPageIndex + 1}")
+                val scopeSummary = when (options.signPageScope) {
+                    SignPageScope.CURRENT_PAGE -> "Signed on page ${options.targetPageIndex + 1}"
+                    SignPageScope.SELECTED_PAGES -> "Signed on ${options.selectedPageIndices.size.coerceAtLeast(1)} selected page(s)"
+                    SignPageScope.ALL_PAGES -> "Signed on all pages"
+                }
+                ProcessOutcome(saved, saved.name, scopeSummary)
             }
 
             ToolId.WATERMARK_PDF -> {

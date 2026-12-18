@@ -39,10 +39,10 @@ import androidx.compose.material.icons.outlined.Web
 import androidx.compose.ui.graphics.vector.ImageVector
 import id.madko.madtools.R
 
-enum class ToolCategory(@StringRes val titleRes: Int) {
+enum class ToolCategory(@StringRes val titleRes: Int, val isHidden: Boolean = false) {
     ORGANIZE(R.string.cat_organize),
     EDIT_FORM(R.string.cat_edit_form),
-    CONVERT(R.string.cat_convert),
+    CONVERT(R.string.cat_convert, isHidden = true),
     IMAGES(R.string.cat_images),
     SECURITY(R.string.cat_security)
 }
@@ -431,7 +431,7 @@ object ToolCatalog {
         byId.getValue(ToolId.COMPRESS_PDF),
         byId.getValue(ToolId.MERGE_PDF),
         byId.getValue(ToolId.SIGN_PDF),
-        byId.getValue(ToolId.PDF_TO_WORD),
+        byId.getValue(ToolId.ROTATE_PDF),
         byId.getValue(ToolId.SPLIT_PDF),
         byId.getValue(ToolId.IMAGES_TO_PDF),
         byId.getValue(ToolId.WATERMARK_PDF),

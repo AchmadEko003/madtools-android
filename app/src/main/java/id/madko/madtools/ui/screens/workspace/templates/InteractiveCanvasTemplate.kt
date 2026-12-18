@@ -35,8 +35,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.OpenInFull
-import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -67,16 +66,19 @@ import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
 import id.madko.madtools.engine.RedactStyle
+import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.PickedDocument
@@ -207,7 +209,14 @@ fun InteractiveCanvasTemplate(
                         }
                     }
 
-                    if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM)) {
+                    val showOverlayForCurrentPage = when {
+                        toolId != ToolId.SIGN_PDF -> true
+                        options.signPageScope == SignPageScope.SELECTED_PAGES ->
+                            options.targetPageIndex in options.selectedPageIndices
+                        else -> true
+                    }
+
+                    if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM) && showOverlayForCurrentPage) {
                         val sigForAspect = if (toolId == ToolId.SIGN_PDF) options.signatureBitmap else null
                         LaunchedEffect(sigForAspect, canvasW, canvasH) {
                             if (sigForAspect != null && !sigForAspect.isRecycled && canvasW > 0f && canvasH > 0f && sigForAspect.height > 0) {
@@ -222,110 +231,253 @@ fun InteractiveCanvasTemplate(
                             }
                         }
                         val box = options.overlayBox
+                        val density = LocalDensity.current
                         val leftPx = (box.left * canvasW).roundToInt()
                         val topPx = (box.top * canvasH).roundToInt()
-                        val boxW = with(LocalDensity.current) { (box.width * canvasW).toDp() }
-                        val boxH = with(LocalDensity.current) { (box.height * canvasH).toDp() }
+                        val boxW = with(density) { (box.width * canvasW).toDp() }
+                        val boxH = with(density) { (box.height * canvasH).toDp() }
+                        val boxHPx = (box.height * canvasH).coerceAtLeast(40f)
+                        val stemOffsetPx = with(density) { 26.dp.toPx() }
+                        val cornerReachPx = with(density) { 7.dp.toPx() }
+
+                        fun applyCornerResize(xDir: Int, yDir: Int, dragAmount: Offset) {
+                            onUpdateOptions { opt ->
+                                val b = opt.overlayBox
+                                val right = b.left + b.width
+                                val bottom = b.top + b.height
+                                val s = if (toolId == ToolId.SIGN_PDF) opt.signatureBitmap else null
+                                if (s != null && !s.isRecycled && s.width > 0 && s.height > 0 && canvasW > 0f && canvasH > 0f) {
+                                    val sigAspect = s.width.toFloat() / s.height.toFloat()
+                                    val dxW = (dragAmount.x / canvasW) * xDir
+                                    val dyW = ((dragAmount.y * sigAspect) / canvasW) * yDir
+                                    val deltaW = if (kotlin.math.abs(dxW) >= kotlin.math.abs(dyW)) dxW else dyW
+                                    val availW = if (xDir < 0) right else 1f - b.left
+                                    val availH = if (yDir < 0) bottom else 1f - b.top
+                                    val maxW = minOf(availW, availH * canvasH * sigAspect / canvasW)
+                                    val minW = maxOf(0.06f, 0.025f * canvasH * sigAspect / canvasW).coerceAtMost(maxW)
+                                    val nextW = (b.width + deltaW).coerceIn(minW, maxW)
+                                    val nextH = ((nextW * canvasW / sigAspect) / canvasH).coerceIn(0.02f, availH)
+                                    val nextLeft = if (xDir < 0) (right - nextW).coerceAtLeast(0f) else b.left
+                                    val nextTop = if (yDir < 0) (bottom - nextH).coerceAtLeast(0f) else b.top
+                                    opt.copy(overlayBox = b.copy(left = nextLeft, top = nextTop, width = nextW, height = nextH))
+                                } else {
+                                    val minW = 0.08f
+                                    val minH = 0.04f
+                                    val nextLeft: Float
+                                    val nextW: Float
+                                    if (xDir < 0) {
+                                        nextLeft = (b.left + dragAmount.x / canvasW).coerceIn(0f, right - minW)
+                                        nextW = right - nextLeft
+                                    } else {
+                                        nextLeft = b.left
+                                        nextW = (b.width + dragAmount.x / canvasW).coerceIn(minW, 1f - b.left)
+                                    }
+                                    val nextTop: Float
+                                    val nextH: Float
+                                    if (yDir < 0) {
+                                        nextTop = (b.top + dragAmount.y / canvasH).coerceIn(0f, bottom - minH)
+                                        nextH = bottom - nextTop
+                                    } else {
+                                        nextTop = b.top
+                                        nextH = (b.height + dragAmount.y / canvasH).coerceIn(minH, 1f - b.top)
+                                    }
+                                    opt.copy(overlayBox = b.copy(left = nextLeft, top = nextTop, width = nextW, height = nextH))
+                                }
+                            }
+                        }
 
                         Box(
                             modifier = Modifier
                                 .offset { IntOffset(leftPx, topPx) }
                                 .size(boxW, boxH)
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    when (toolId) {
-                                        ToolId.REDACT_PDF -> if (options.redactStyle == RedactStyle.BLANK) {
-                                            Color.White.copy(alpha = 0.88f)
-                                        } else {
-                                            Color.Black.copy(alpha = 0.88f)
-                                        }
-                                        ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
-                                        ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
-                                        else -> Color.Transparent
-                                    }
-                                )
-                                .border(
-                                    BorderStroke(2.dp, MaterialTheme.colorScheme.primary),
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .pointerInput(canvasW, canvasH) {
-                                    detectDragGestures { change, dragAmount ->
-                                        change.consume()
-                                        onUpdateOptions { opt ->
-                                            val b = opt.overlayBox
-                                            val nextLeft = (b.left + dragAmount.x / canvasW).coerceIn(0f, 1f - b.width)
-                                            val nextTop = (b.top + dragAmount.y / canvasH).coerceIn(0f, 1f - b.height)
-                                            opt.copy(overlayBox = b.copy(left = nextLeft, top = nextTop))
-                                        }
-                                    }
-                                },
-                            contentAlignment = Alignment.Center
+                                .graphicsLayer {
+                                    rotationZ = if (toolId == ToolId.SIGN_PDF) options.signatureRotation else 0f
+                                }
                         ) {
-                            val sig = options.signatureBitmap
-                            if (toolId == ToolId.SIGN_PDF && sig != null) {
-                                Image(
-                                    bitmap = sig.asImageBitmap(),
-                                    contentDescription = "Signature",
-                                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            } else {
-                                Text(
-                                    text = when (toolId) {
-                                        ToolId.SIGN_PDF -> "TTD"
-                                        ToolId.REDACT_PDF -> "REDAKSI"
-                                        else -> options.formFieldName
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (toolId == ToolId.REDACT_PDF) {
-                                        if (options.redactStyle == RedactStyle.BLANK) Color.Black else Color.White
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
-                                )
-                            }
-
-                            // Bottom-end resize handle
+                            // Inner content box (drag to move)
                             Box(
                                 modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(2.dp)
-                                    .size(22.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.primary)
-                                    .border(1.5.dp, Color.White, CircleShape)
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .background(
+                                        when (toolId) {
+                                            ToolId.REDACT_PDF -> if (options.redactStyle == RedactStyle.BLANK) {
+                                                Color.White.copy(alpha = 0.88f)
+                                            } else {
+                                                Color.Black.copy(alpha = 0.88f)
+                                            }
+                                            ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                            ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
+                                            else -> Color.Transparent
+                                        }
+                                    )
+                                    .border(
+                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                        RoundedCornerShape(4.dp)
+                                    )
                                     .pointerInput(canvasW, canvasH) {
                                         detectDragGestures { change, dragAmount ->
                                             change.consume()
                                             onUpdateOptions { opt ->
                                                 val b = opt.overlayBox
-                                                val s = if (toolId == ToolId.SIGN_PDF) opt.signatureBitmap else null
-                                                if (s != null && !s.isRecycled && s.width > 0 && s.height > 0 && canvasW > 0f && canvasH > 0f) {
-                                                    val sigAspect = s.width.toFloat() / s.height.toFloat()
-                                                    val dxW = dragAmount.x / canvasW
-                                                    val dyW = (dragAmount.y * sigAspect) / canvasW
-                                                    val deltaW = if (kotlin.math.abs(dxW) >= kotlin.math.abs(dyW)) dxW else dyW
-                                                    val maxW = minOf(1f - b.left, (1f - b.top) * canvasH * sigAspect / canvasW)
-                                                    val minW = maxOf(0.06f, 0.025f * canvasH * sigAspect / canvasW).coerceAtMost(maxW)
-                                                    val nextW = (b.width + deltaW).coerceIn(minW, maxW)
-                                                    val nextH = ((nextW * canvasW / sigAspect) / canvasH).coerceIn(0.02f, 1f - b.top)
-                                                    opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
-                                                } else {
-                                                    val nextW = (b.width + dragAmount.x / canvasW).coerceIn(0.12f, 1f - b.left)
-                                                    val nextH = (b.height + dragAmount.y / canvasH).coerceIn(0.05f, 1f - b.top)
-                                                    opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
-                                                }
+                                                val nextLeft = (b.left + dragAmount.x / canvasW).coerceIn(0f, 1f - b.width)
+                                                val nextTop = (b.top + dragAmount.y / canvasH).coerceIn(0f, 1f - b.height)
+                                                opt.copy(overlayBox = b.copy(left = nextLeft, top = nextTop))
                                             }
                                         }
                                     },
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.OpenInFull,
-                                    contentDescription = "Resize",
-                                    tint = Color.White,
-                                    modifier = Modifier.size(12.dp)
-                                )
+                                val sig = options.signatureBitmap
+                                if (toolId == ToolId.SIGN_PDF && sig != null) {
+                                    Image(
+                                        bitmap = sig.asImageBitmap(),
+                                        contentDescription = "Signature",
+                                        contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                } else {
+                                    Text(
+                                        text = when (toolId) {
+                                            ToolId.SIGN_PDF -> "TTD"
+                                            ToolId.REDACT_PDF -> "REDAKSI"
+                                            else -> options.formFieldName
+                                        },
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (toolId == ToolId.REDACT_PDF) {
+                                            if (options.redactStyle == RedactStyle.BLANK) Color.Black else Color.White
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        }
+                                    )
+                                }
+                            }
+
+                            // Top-center rotate handle (SIGN_PDF) with 0°/90°/180°/270°/360° magnetic snap
+                            if (toolId == ToolId.SIGN_PDF) {
+                                val haptic = LocalHapticFeedback.current
+                                var isRotating by remember { mutableStateOf(false) }
+                                var rawRotation by remember { mutableFloatStateOf(options.signatureRotation) }
+                                var lastSnappedAngle by remember { mutableStateOf<Float?>(null) }
+
+                                Column(
+                                    modifier = Modifier
+                                        .align(Alignment.TopCenter)
+                                        .offset(y = if (isRotating) (-56).dp else (-34).dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    if (isRotating) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.inverseSurface,
+                                            modifier = Modifier.padding(bottom = 4.dp)
+                                        ) {
+                                            Text(
+                                                text = "${options.signatureRotation.roundToInt()}°",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.inverseOnSurface,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (lastSnappedAngle != null && isRotating) {
+                                            MaterialTheme.colorScheme.primaryContainer
+                                        } else {
+                                            Color.White
+                                        },
+                                        shadowElevation = 2.dp,
+                                        border = BorderStroke(
+                                            1.2.dp,
+                                            if (lastSnappedAngle != null && isRotating) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outline
+                                            }
+                                        ),
+                                        modifier = Modifier
+                                            .size(24.dp)
+                                            .pointerInput(boxHPx) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        isRotating = true
+                                                        rawRotation = options.signatureRotation
+                                                        lastSnappedAngle = null
+                                                    },
+                                                    onDragEnd = { isRotating = false },
+                                                    onDragCancel = { isRotating = false },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        val r = (boxHPx / 2f + stemOffsetPx).coerceAtLeast(40f)
+                                                        val deltaDeg = (dragAmount.x / r) * (180f / kotlin.math.PI.toFloat())
+                                                        rawRotation = ((rawRotation + deltaDeg) % 360f + 360f) % 360f
+                                                        val nearest = (rawRotation / 90f).roundToInt() * 90f
+                                                        val snapTarget = if (kotlin.math.abs(rawRotation - nearest) <= 6f) {
+                                                            nearest % 360f
+                                                        } else {
+                                                            null
+                                                        }
+                                                        if (snapTarget != null && snapTarget != lastSnappedAngle) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                        lastSnappedAngle = snapTarget
+                                                        val finalRot = snapTarget ?: rawRotation
+                                                        onUpdateOptions { it.copy(signatureRotation = finalRot) }
+                                                    }
+                                                )
+                                            }
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Refresh,
+                                                contentDescription = "Rotate",
+                                                tint = Color(0xFF1F2937),
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .width(1.5.dp)
+                                            .height(10.dp)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                }
+                            }
+
+                            // 4 corner resize handles
+                            val corners = listOf(
+                                Triple(Alignment.TopStart, -1, -1),
+                                Triple(Alignment.TopEnd, 1, -1),
+                                Triple(Alignment.BottomStart, -1, 1),
+                                Triple(Alignment.BottomEnd, 1, 1)
+                            )
+                            corners.forEach { (align, xDir, yDir) ->
+                                Box(
+                                    modifier = Modifier
+                                        .align(align)
+                                        .graphicsLayer {
+                                            translationX = xDir * cornerReachPx
+                                            translationY = yDir * cornerReachPx
+                                        }
+                                        .size(24.dp)
+                                        .pointerInput(canvasW, canvasH, xDir, yDir) {
+                                            detectDragGestures { change, dragAmount ->
+                                                change.consume()
+                                                applyCornerResize(xDir, yDir, dragAmount)
+                                            }
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(3.dp),
+                                        color = Color.White,
+                                        shadowElevation = 2.dp,
+                                        border = BorderStroke(1.2.dp, MaterialTheme.colorScheme.outline),
+                                        modifier = Modifier.size(13.dp)
+                                    ) {}
+                                }
                             }
                         }
                     }

@@ -538,9 +538,12 @@ fun WorkspaceScreen(
             }
         }
         if (showFormSheet) {
+            val activePageCount = ((state as? WorkspaceState.Ready)?.files?.firstOrNull()?.pageCount ?: 1)
+                .coerceAtLeast(1)
             WorkspaceFormSheet(
                 toolId = toolId,
                 options = options,
+                pageCount = activePageCount,
                 onUpdateOptions = viewModel::updateOptions,
                 onPickSignatureImage = { signatureImagePicker.launch(arrayOf("image/*")) },
                 onPickWatermarkImage = { watermarkImagePicker.launch(arrayOf("image/*")) },

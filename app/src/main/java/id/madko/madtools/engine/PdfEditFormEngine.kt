@@ -33,30 +33,53 @@ class PdfEditFormEngine {
         inputFile: File,
         signatureBitmap: Bitmap,
         pageIndex: Int,
+        signPageScope: SignPageScope = SignPageScope.CURRENT_PAGE,
+        selectedPageIndices: List<Int> = emptyList(),
         box: NormalizedBox,
+        rotationDegrees: Float = 0f,
         outputFile: File
     ) {
         val cleanSig = removeWhiteBackground(signatureBitmap)
         PDDocument.load(inputFile).use { doc ->
-            val idx = pageIndex.coerceIn(0, doc.numberOfPages - 1)
-            val page = doc.getPage(idx)
-            val mediaBox = page.mediaBox ?: PDRectangle.A4
+            val maxIdx = (doc.numberOfPages - 1).coerceAtLeast(0)
+            val targetIndices = when (signPageScope) {
+                SignPageScope.CURRENT_PAGE -> listOf(pageIndex.coerceIn(0, maxIdx))
+                SignPageScope.SELECTED_PAGES -> selectedPageIndices
+                    .map { it.coerceIn(0, maxIdx) }
+                    .distinct()
+                    .ifEmpty { listOf(pageIndex.coerceIn(0, maxIdx)) }
+                SignPageScope.ALL_PAGES -> (0..maxIdx).toList()
+            }
             val pdSig = LosslessFactory.createFromImage(doc, cleanSig)
 
-            val drawW = mediaBox.width * box.width.coerceIn(0.05f, 0.9f)
-            val drawH = mediaBox.height * box.height.coerceIn(0.03f, 0.5f)
-            val drawX = mediaBox.lowerLeftX + mediaBox.width * box.left.coerceIn(0f, 1f - box.width)
-            // PDF Y-axis starts at bottom
-            val drawY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
+            for (idx in targetIndices) {
+                val page = doc.getPage(idx)
+                val mediaBox = page.mediaBox ?: PDRectangle.A4
 
-            PDPageContentStream(
-                doc,
-                page,
-                PDPageContentStream.AppendMode.APPEND,
-                true,
-                true
-            ).use { cs ->
-                cs.drawImage(pdSig, drawX, drawY, drawW, drawH)
+                val drawW = mediaBox.width * box.width.coerceIn(0.05f, 0.9f)
+                val drawH = mediaBox.height * box.height.coerceIn(0.02f, 0.5f)
+                val drawX = mediaBox.lowerLeftX + mediaBox.width * box.left.coerceIn(0f, 1f - box.width)
+                // PDF Y-axis starts at bottom
+                val drawY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
+
+                PDPageContentStream(
+                    doc,
+                    page,
+                    PDPageContentStream.AppendMode.APPEND,
+                    true,
+                    true
+                ).use { cs ->
+                    if (rotationDegrees % 360f != 0f) {
+                        val cx = drawX + drawW / 2f
+                        val cy = drawY + drawH / 2f
+                        cs.saveGraphicsState()
+                        cs.transform(Matrix.getRotateInstance(-Math.toRadians(rotationDegrees.toDouble()), cx, cy))
+                        cs.drawImage(pdSig, drawX, drawY, drawW, drawH)
+                        cs.restoreGraphicsState()
+                    } else {
+                        cs.drawImage(pdSig, drawX, drawY, drawW, drawH)
+                    }
+                }
             }
             doc.save(outputFile)
         }
