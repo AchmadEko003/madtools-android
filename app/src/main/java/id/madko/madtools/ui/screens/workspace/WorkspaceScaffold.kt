@@ -77,6 +77,7 @@ import id.madko.madtools.model.ToolCatalog
 import id.madko.madtools.model.ToolId
 import id.madko.madtools.model.WorkspaceState
 import id.madko.madtools.model.WorkspaceTemplate
+import id.madko.madtools.ui.components.PdfPageBar
 import id.madko.madtools.ui.screens.workspace.templates.CompareImagesTemplate
 import id.madko.madtools.ui.screens.workspace.templates.CompressTemplate
 import id.madko.madtools.ui.screens.workspace.templates.ConversionMarkdownTemplate
@@ -84,7 +85,6 @@ import id.madko.madtools.ui.screens.workspace.templates.FormTextTemplate
 import id.madko.madtools.ui.screens.workspace.templates.InteractiveCanvasTemplate
 import id.madko.madtools.ui.screens.workspace.templates.LayoutSettingsTemplate
 import id.madko.madtools.ui.screens.workspace.templates.PageGridTemplate
-import id.madko.madtools.ui.screens.workspace.templates.SignaturePadDialog
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -103,7 +103,6 @@ fun WorkspaceScreen(
     val context = LocalContext.current
 
     var showFormSheet by remember { mutableStateOf(false) }
-    var showSignatureDialog by remember { mutableStateOf(false) }
 
     val singlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -126,7 +125,16 @@ fun WorkspaceScreen(
                     BitmapFactory.decodeStream(stream)
                 }
             }.getOrNull()?.let { bmp ->
-                viewModel.updateOptions { it.copy(signatureBitmap = bmp) }
+                viewModel.updateOptions { opt ->
+                    val b = opt.overlayBox
+                    val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
+                    val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
+                    val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
+                    opt.copy(
+                        signatureBitmap = bmp,
+                        overlayBox = b.copy(top = clampedTop, height = fittedH)
+                    )
+                }
             }
         }
     }
@@ -318,8 +326,10 @@ fun WorkspaceScreen(
 
                                     WorkspaceTemplate.LAYOUT_SETTINGS -> LayoutSettingsTemplate(
                                         toolId = toolId,
+                                        files = s.files,
                                         options = options,
-                                        onOpenFormSheet = { showFormSheet = true }
+                                        previewRepository = viewModel.previewRepository,
+                                        onUpdateOptions = viewModel::updateOptions
                                     )
 
                                     WorkspaceTemplate.FORM_TEXT -> FormTextTemplate(
@@ -353,59 +363,89 @@ fun WorkspaceScreen(
                             }
                         }
 
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .align(Alignment.BottomCenter)
                                 .navigationBarsPadding()
                                 .padding(bottom = 16.dp, start = 16.dp, end = 16.dp),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            if (toolHasFormSheet(toolId)) {
-                                FilledTonalButton(
-                                    onClick = { showFormSheet = true },
-                                    shape = CircleShape,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                    colors = ButtonDefaults.filledTonalButtonColors(
-                                        containerColor = MaterialTheme.colorScheme.surface,
-                                        contentColor = MaterialTheme.colorScheme.primary
-                                    ),
-                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
-                                    modifier = Modifier.height(50.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Tune,
-                                        contentDescription = "Form",
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = if (toolId == ToolId.SIGN_PDF) "TTD" else "Form",
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                            val showFloatingPageBar = tool.template in listOf(
+                                WorkspaceTemplate.INTERACTIVE_CANVAS,
+                                WorkspaceTemplate.LAYOUT_SETTINGS
+                            ) || toolId in listOf(ToolId.EDIT_TEXT, ToolId.COMPARE_PDF)
+                            if (showFloatingPageBar) {
+                                val pageBarCount = if (toolId == ToolId.COMPARE_PDF) {
+                                    maxOf(
+                                        s.files.getOrNull(0)?.pageCount ?: 1,
+                                        s.files.getOrNull(1)?.pageCount ?: 1
+                                    ).coerceAtLeast(1)
+                                } else {
+                                    (s.files.firstOrNull()?.pageCount ?: 1).coerceAtLeast(1)
                                 }
+                                PdfPageBar(
+                                    currentPageIndex = options.targetPageIndex,
+                                    pageCount = pageBarCount,
+                                    onPrevious = {
+                                        viewModel.updateOptions { it.copy(targetPageIndex = it.targetPageIndex - 1) }
+                                    },
+                                    onNext = {
+                                        viewModel.updateOptions { it.copy(targetPageIndex = it.targetPageIndex + 1) }
+                                    }
+                                )
                             }
 
-                            Button(
-                                onClick = {
-                                    if (toolMissingRequiredInput(toolId, options)) {
-                                        showFormSheet = true
-                                    } else {
-                                        viewModel.processNow()
-                                    }
-                                },
-                                shape = CircleShape,
-                                elevation = ButtonDefaults.buttonElevation(
-                                    defaultElevation = 6.dp,
-                                    pressedElevation = 8.dp
-                                ),
-                                modifier = Modifier.height(50.dp)
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(
-                                    text = stringResource(R.string.ws_process_now),
-                                    fontWeight = FontWeight.SemiBold,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
-                                )
+                                if (toolHasFormSheet(toolId)) {
+                                    FilledTonalButton(
+                                        onClick = { showFormSheet = true },
+                                        shape = CircleShape,
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = MaterialTheme.colorScheme.surface,
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        ),
+                                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                        modifier = Modifier.height(50.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Tune,
+                                            contentDescription = "Form",
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (toolId == ToolId.SIGN_PDF) "TTD" else "Form",
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+
+                                Button(
+                                    onClick = {
+                                        if (toolMissingRequiredInput(toolId, options)) {
+                                            showFormSheet = true
+                                        } else {
+                                            viewModel.processNow()
+                                        }
+                                    },
+                                    shape = CircleShape,
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 6.dp,
+                                        pressedElevation = 8.dp
+                                    ),
+                                    modifier = Modifier.height(50.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.ws_process_now),
+                                        fontWeight = FontWeight.SemiBold,
+                                        modifier = Modifier.padding(horizontal = 14.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -502,21 +542,10 @@ fun WorkspaceScreen(
                 toolId = toolId,
                 options = options,
                 onUpdateOptions = viewModel::updateOptions,
-                onOpenSignaturePad = { showSignatureDialog = true },
                 onPickSignatureImage = { signatureImagePicker.launch(arrayOf("image/*")) },
                 onPickWatermarkImage = { watermarkImagePicker.launch(arrayOf("image/*")) },
                 onDismiss = { showFormSheet = false },
                 onProcessNow = { viewModel.processNow() }
-            )
-        }
-
-        if (showSignatureDialog) {
-            SignaturePadDialog(
-                onDismiss = { showSignatureDialog = false },
-                onConfirm = { bmp ->
-                    viewModel.updateOptions { it.copy(signatureBitmap = bmp) }
-                    showSignatureDialog = false
-                }
             )
         }
     }

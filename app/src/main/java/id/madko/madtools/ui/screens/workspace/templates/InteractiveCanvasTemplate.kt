@@ -20,6 +20,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -78,6 +81,7 @@ import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.PickedDocument
 import id.madko.madtools.model.ToolId
+import id.madko.madtools.ui.components.PdfPageBar
 import id.madko.madtools.ui.components.PdfPageThumbnail
 import kotlin.math.roundToInt
 
@@ -97,42 +101,36 @@ fun InteractiveCanvasTemplate(
 
     var zoomScale by remember { mutableFloatStateOf(1f) }
     var panOffset by remember { mutableStateOf(Offset.Zero) }
+    var pageAspect by remember(doc.cachedFile.absolutePath, options.targetPageIndex) {
+        mutableFloatStateOf(0.72f)
+    }
+    val bottomClearance = navBottom + if (maxPages > 1) 132.dp else 84.dp
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(
                 start = 16.dp,
-                top = 12.dp,
+                top = 8.dp,
                 end = 16.dp,
-                bottom = navBottom + 88.dp
+                bottom = bottomClearance
             ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentAlignment = Alignment.Center
     ) {
-        if (maxPages > 1) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                OutlinedButton(
-                    enabled = options.targetPageIndex > 0,
-                    onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex - 1) } }
-                ) { Text("<") }
-                Text(
-                    text = "Halaman ${options.targetPageIndex + 1} / $maxPages",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                OutlinedButton(
-                    enabled = options.targetPageIndex < maxPages - 1,
-                    onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex + 1) } }
-                ) { Text(">") }
-            }
+        val availRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 1f
+        val cardModifier = if (availRatio > pageAspect) {
+            Modifier
+                .fillMaxHeight()
+                .aspectRatio(pageAspect, matchHeightConstraintsFirst = true)
+        } else {
+            Modifier
+                .fillMaxWidth()
+                .aspectRatio(pageAspect)
         }
 
         // Interactive Canvas Box with Pinch-to-Zoom & Pan + Overlay
         Card(
+            modifier = cardModifier,
             shape = RoundedCornerShape(18.dp),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -140,7 +138,7 @@ fun InteractiveCanvasTemplate(
             var measuredHeightPx by remember { mutableFloatStateOf(0f) }
             BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxWidth()
+                    .fillMaxSize()
                     .clip(RoundedCornerShape(18.dp))
                     .onSizeChanged { measuredHeightPx = it.height.toFloat() }
                     .pointerInput(Unit) {
@@ -169,7 +167,8 @@ fun InteractiveCanvasTemplate(
                         previewRepository = previewRepository,
                         targetWidthPx = 720,
                         cropWhitespace = false,
-                        modifier = Modifier.fillMaxWidth()
+                        onAspectRatio = { pageAspect = it },
+                        modifier = Modifier.fillMaxSize()
                     )
 
                     if (toolId == ToolId.WATERMARK_PDF) {
@@ -209,6 +208,19 @@ fun InteractiveCanvasTemplate(
                     }
 
                     if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM)) {
+                        val sigForAspect = if (toolId == ToolId.SIGN_PDF) options.signatureBitmap else null
+                        LaunchedEffect(sigForAspect, canvasW, canvasH) {
+                            if (sigForAspect != null && !sigForAspect.isRecycled && canvasW > 0f && canvasH > 0f && sigForAspect.height > 0) {
+                                val sigAspect = sigForAspect.width.toFloat() / sigForAspect.height.toFloat()
+                                onUpdateOptions { opt ->
+                                    val b = opt.overlayBox
+                                    val maxW = minOf(1f - b.left, (1f - b.top) * canvasH * sigAspect / canvasW)
+                                    val fittedW = b.width.coerceAtMost(maxW).coerceAtLeast(0.06f)
+                                    val fittedH = ((fittedW * canvasW / sigAspect) / canvasH).coerceIn(0.02f, 1f - b.top)
+                                    opt.copy(overlayBox = b.copy(width = fittedW, height = fittedH))
+                                }
+                            }
+                        }
                         val box = options.overlayBox
                         val leftPx = (box.left * canvasW).roundToInt()
                         val topPx = (box.top * canvasH).roundToInt()
@@ -254,6 +266,7 @@ fun InteractiveCanvasTemplate(
                                 Image(
                                     bitmap = sig.asImageBitmap(),
                                     contentDescription = "Signature",
+                                    contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
                                     modifier = Modifier.fillMaxSize()
                                 )
                             } else {
@@ -286,9 +299,22 @@ fun InteractiveCanvasTemplate(
                                             change.consume()
                                             onUpdateOptions { opt ->
                                                 val b = opt.overlayBox
-                                                val nextW = (b.width + dragAmount.x / canvasW).coerceIn(0.12f, 1f - b.left)
-                                                val nextH = (b.height + dragAmount.y / canvasH).coerceIn(0.05f, 1f - b.top)
-                                                opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
+                                                val s = if (toolId == ToolId.SIGN_PDF) opt.signatureBitmap else null
+                                                if (s != null && !s.isRecycled && s.width > 0 && s.height > 0 && canvasW > 0f && canvasH > 0f) {
+                                                    val sigAspect = s.width.toFloat() / s.height.toFloat()
+                                                    val dxW = dragAmount.x / canvasW
+                                                    val dyW = (dragAmount.y * sigAspect) / canvasW
+                                                    val deltaW = if (kotlin.math.abs(dxW) >= kotlin.math.abs(dyW)) dxW else dyW
+                                                    val maxW = minOf(1f - b.left, (1f - b.top) * canvasH * sigAspect / canvasW)
+                                                    val minW = maxOf(0.06f, 0.025f * canvasH * sigAspect / canvasW).coerceAtMost(maxW)
+                                                    val nextW = (b.width + deltaW).coerceIn(minW, maxW)
+                                                    val nextH = ((nextW * canvasW / sigAspect) / canvasH).coerceIn(0.02f, 1f - b.top)
+                                                    opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
+                                                } else {
+                                                    val nextW = (b.width + dragAmount.x / canvasW).coerceIn(0.12f, 1f - b.left)
+                                                    val nextH = (b.height + dragAmount.y / canvasH).coerceIn(0.05f, 1f - b.top)
+                                                    opt.copy(overlayBox = b.copy(width = nextW, height = nextH))
+                                                }
                                             }
                                         }
                                     },

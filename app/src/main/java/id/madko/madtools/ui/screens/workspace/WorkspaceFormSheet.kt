@@ -1,9 +1,15 @@
 package id.madko.madtools.ui.screens.workspace
 
+import android.graphics.Bitmap
+import android.graphics.Canvas as AndroidCanvas
+import android.graphics.Paint
+import android.graphics.Path as AndroidPath
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,8 +26,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -36,18 +42,31 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.R
 import id.madko.madtools.engine.ImageExportFormat
@@ -90,7 +109,6 @@ fun WorkspaceFormSheet(
     toolId: ToolId,
     options: ToolOptions,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
-    onOpenSignaturePad: () -> Unit,
     onPickSignatureImage: () -> Unit = {},
     onPickWatermarkImage: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -134,48 +152,147 @@ fun WorkspaceFormSheet(
             ) {
                 when (toolId) {
                     ToolId.SIGN_PDF -> {
-                        val sig = options.signatureBitmap
-                        if (sig != null && !sig.isRecycled) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(84.dp)
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(Color.White)
-                                    .border(
-                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                        RoundedCornerShape(12.dp)
-                                    )
-                                    .padding(8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Image(
-                                    bitmap = sig.asImageBitmap(),
-                                    contentDescription = "Signature",
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
+                        val strokes = remember { mutableStateListOf<List<Offset>>() }
+                        var activeStroke by remember { mutableStateOf<List<Offset>>(emptyList()) }
+                        var padSize by remember { mutableStateOf(IntSize(600, 280)) }
+
+                        fun renderStrokesToBitmap(): Bitmap? {
+                            val allPts = strokes.flatten()
+                            if (allPts.isEmpty()) return null
+                            val strokePad = 8f
+                            val minX = (allPts.minOf { it.x } - strokePad).coerceAtLeast(0f)
+                            val minY = (allPts.minOf { it.y } - strokePad).coerceAtLeast(0f)
+                            val maxX = (allPts.maxOf { it.x } + strokePad).coerceAtMost(padSize.width.toFloat().coerceAtLeast(1f))
+                            val maxY = (allPts.maxOf { it.y } + strokePad).coerceAtMost(padSize.height.toFloat().coerceAtLeast(1f))
+                            val w = (maxX - minX).toInt().coerceAtLeast(24)
+                            val h = (maxY - minY).toInt().coerceAtLeast(24)
+                            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            bmp.eraseColor(android.graphics.Color.TRANSPARENT)
+                            val canvas = AndroidCanvas(bmp)
+                            canvas.translate(-minX, -minY)
+                            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                                color = android.graphics.Color.BLACK
+                                strokeWidth = 6f
+                                style = Paint.Style.STROKE
+                                strokeCap = Paint.Cap.ROUND
+                                strokeJoin = Paint.Join.ROUND
+                            }
+                            strokes.forEach { pts ->
+                                if (pts.size > 1) {
+                                    val p = AndroidPath()
+                                    p.moveTo(pts.first().x, pts.first().y)
+                                    pts.drop(1).forEach { p.lineTo(it.x, it.y) }
+                                    canvas.drawPath(p, paint)
+                                }
+                            }
+                            return bmp
+                        }
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(170.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color.White)
+                                .border(
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    RoundedCornerShape(12.dp)
                                 )
+                                .onSizeChanged { padSize = it }
+                                .pointerInput(Unit) {
+                                    detectDragGestures(
+                                        onDragStart = { offset ->
+                                            activeStroke = listOf(offset)
+                                        },
+                                        onDrag = { change, _ ->
+                                            change.consume()
+                                            activeStroke = activeStroke + change.position
+                                        },
+                                        onDragEnd = {
+                                            if (activeStroke.isNotEmpty()) {
+                                                strokes.add(activeStroke)
+                                                activeStroke = emptyList()
+                                                renderStrokesToBitmap()?.let { bmp ->
+                                                    onUpdateOptions { opt ->
+                                                        val b = opt.overlayBox
+                                                        val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
+                                                        val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
+                                                        val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
+                                                        opt.copy(
+                                                            signatureBitmap = bmp,
+                                                            overlayBox = b.copy(top = clampedTop, height = fittedH)
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    )
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            val sig = options.signatureBitmap
+                            if (strokes.isEmpty() && activeStroke.isEmpty()) {
+                                if (sig != null && !sig.isRecycled) {
+                                    Image(
+                                        bitmap = sig.asImageBitmap(),
+                                        contentDescription = "Signature",
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(8.dp)
+                                    )
+                                } else {
+                                    Text(
+                                        text = "Gambar tanda tangan di sini",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = Color.Gray
+                                    )
+                                }
+                            } else {
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val allStrokes = strokes + listOf(activeStroke)
+                                    allStrokes.forEach { pts ->
+                                        if (pts.size > 1) {
+                                            val path = Path().apply {
+                                                moveTo(pts.first().x, pts.first().y)
+                                                pts.drop(1).forEach { lineTo(it.x, it.y) }
+                                            }
+                                            drawPath(
+                                                path = path,
+                                                color = Color.Black,
+                                                style = Stroke(
+                                                    width = 6f,
+                                                    cap = StrokeCap.Round,
+                                                    join = StrokeJoin.Round
+                                                )
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            OutlinedButton(
                                 onClick = {
-                                    onDismiss()
-                                    onOpenSignaturePad()
+                                    strokes.clear()
+                                    activeStroke = emptyList()
+                                    onUpdateOptions { it.copy(signatureBitmap = null) }
                                 },
                                 modifier = Modifier.weight(1f),
                                 shape = RoundedCornerShape(14.dp)
                             ) {
-                                Icon(Icons.Outlined.Draw, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
                                 Spacer(modifier = Modifier.width(6.dp))
-                                Text("Gambar TTD")
+                                Text("Bersihkan")
                             }
-                            OutlinedButton(
+                            Button(
                                 onClick = {
-                                    onDismiss()
+                                    strokes.clear()
+                                    activeStroke = emptyList()
                                     onPickSignatureImage()
                                 },
                                 modifier = Modifier.weight(1f),

@@ -35,7 +35,8 @@ fun PdfPageThumbnail(
     modifier: Modifier = Modifier,
     rotationDegrees: Float = 0f,
     targetWidthPx: Int = 360,
-    cropWhitespace: Boolean = true
+    cropWhitespace: Boolean = true,
+    onAspectRatio: ((Float) -> Unit)? = null
 ) {
     var bitmap by remember(pdfFile.absolutePath, pageIndex, targetWidthPx, cropWhitespace) {
         mutableStateOf<Bitmap?>(null)
@@ -67,6 +68,10 @@ fun PdfPageThumbnail(
         displayBitmap.width.toFloat() / displayBitmap.height.toFloat()
     } else {
         0.72f
+    }
+
+    LaunchedEffect(aspect) {
+        onAspectRatio?.invoke(aspect)
     }
 
     Box(

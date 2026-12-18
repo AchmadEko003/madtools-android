@@ -3,11 +3,14 @@ package id.madko.madtools.ui.screens.workspace.templates
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBars
@@ -28,6 +31,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -39,6 +46,7 @@ import id.madko.madtools.data.PdfPreviewRepository
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.model.PickedDocument
 import id.madko.madtools.model.ToolId
+import id.madko.madtools.ui.components.PdfPageBar
 import id.madko.madtools.ui.components.PdfPageThumbnail
 
 @Composable
@@ -55,17 +63,19 @@ fun FormTextTemplate(
     val maxPages = doc.pageCount.coerceAtLeast(1)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
+    val bottomClearance = navBottom + if (toolId == ToolId.EDIT_TEXT && maxPages > 1) 132.dp else 84.dp
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .verticalScroll(rememberScrollState())
             .padding(
                 start = 16.dp,
-                top = 12.dp,
+                top = 8.dp,
                 end = 16.dp,
-                bottom = navBottom + 88.dp
+                bottom = bottomClearance
             ),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (toolId == ToolId.UNLOCK_PDF) {
             Card(
@@ -102,39 +112,40 @@ fun FormTextTemplate(
                 }
             }
         } else {
-            if (toolId == ToolId.EDIT_TEXT && maxPages > 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        enabled = options.targetPageIndex > 0,
-                        onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex - 1) } }
-                    ) { Text("<") }
-                    Text(
-                        text = "Halaman ${options.targetPageIndex + 1} / $maxPages",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    OutlinedButton(
-                        enabled = options.targetPageIndex < maxPages - 1,
-                        onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex + 1) } }
-                    ) { Text(">") }
-                }
+            var pageAspect by remember(doc.cachedFile.absolutePath, options.targetPageIndex) {
+                mutableFloatStateOf(0.72f)
             }
-
-            Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                contentAlignment = Alignment.Center
             ) {
-                PdfPageThumbnail(
-                    pdfFile = doc.cachedFile,
-                    pageIndex = if (toolId == ToolId.EDIT_TEXT) options.targetPageIndex else 0,
-                    previewRepository = previewRepository,
-                    targetWidthPx = 640,
-                    modifier = Modifier.fillMaxWidth()
-                )
+                val availRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 1f
+                val cardModifier = if (availRatio > pageAspect) {
+                    Modifier
+                        .fillMaxHeight()
+                        .aspectRatio(pageAspect, matchHeightConstraintsFirst = true)
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(pageAspect)
+                }
+                Card(
+                    modifier = cardModifier,
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
+                    PdfPageThumbnail(
+                        pdfFile = doc.cachedFile,
+                        pageIndex = if (toolId == ToolId.EDIT_TEXT) options.targetPageIndex else 0,
+                        previewRepository = previewRepository,
+                        targetWidthPx = 640,
+                        onAspectRatio = { pageAspect = it },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
 

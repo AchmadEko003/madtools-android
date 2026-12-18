@@ -42,6 +42,7 @@ import id.madko.madtools.data.PdfPreviewRepository
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.model.PickedDocument
 import id.madko.madtools.model.ToolId
+import id.madko.madtools.ui.components.PdfPageBar
 import id.madko.madtools.ui.components.PdfPageThumbnail
 import kotlin.math.max
 
@@ -75,27 +76,6 @@ fun CompareImagesTemplate(
             val docA = files.getOrNull(0)
             val docB = files.getOrNull(1)
             val maxPages = max(docA?.pageCount ?: 1, docB?.pageCount ?: 1).coerceAtLeast(1)
-
-            if (maxPages > 1) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedButton(
-                        enabled = options.targetPageIndex > 0,
-                        onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex - 1) } }
-                    ) { Text("<") }
-                    Text(
-                        text = "Halaman ${options.targetPageIndex + 1} / $maxPages",
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    OutlinedButton(
-                        enabled = options.targetPageIndex < maxPages - 1,
-                        onClick = { onUpdateOptions { it.copy(targetPageIndex = it.targetPageIndex + 1) } }
-                    ) { Text(">") }
-                }
-            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
