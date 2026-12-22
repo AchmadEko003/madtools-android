@@ -1027,29 +1027,58 @@ class PdfEditFormEngine {
         return matchCount
     }
 
+    data class PdfMetadataInfo(
+        val title: String = "",
+        val author: String = "",
+        val subject: String = "",
+        val keywords: String = "",
+        val creator: String = "",
+        val producer: String = ""
+    )
+
+    fun readMetadata(inputFile: File): PdfMetadataInfo {
+        PDDocument.load(inputFile).use { doc ->
+            val info = doc.documentInformation
+            return PdfMetadataInfo(
+                title = info.title.orEmpty(),
+                author = info.author.orEmpty(),
+                subject = info.subject.orEmpty(),
+                keywords = info.keywords.orEmpty(),
+                creator = info.creator.orEmpty(),
+                producer = info.producer.orEmpty()
+            )
+        }
+    }
+
     fun editMetadata(
         inputFile: File,
         title: String,
         author: String,
         subject: String,
+        keywords: String,
+        creator: String,
+        producer: String,
         clearAll: Boolean,
         outputFile: File
     ) {
         PDDocument.load(inputFile).use { doc ->
-            val info = doc.documentInformation
             if (clearAll) {
-                info.title = ""
-                info.author = ""
-                info.subject = ""
-                info.keywords = ""
-                info.creator = ""
-                info.producer = ""
+                val emptyInfo = com.tom_roush.pdfbox.pdmodel.PDDocumentInformation()
+                doc.documentInformation = emptyInfo
+                // Clear XMP metadata stream as well so no hidden author/title/dates remain
+                runCatching { doc.documentCatalog.metadata = null }
             } else {
-                if (title.isNotBlank()) info.title = title
-                if (author.isNotBlank()) info.author = author
-                if (subject.isNotBlank()) info.subject = subject
+                val info = doc.documentInformation
+                info.title = title.ifBlank { null }
+                info.author = author.ifBlank { null }
+                info.subject = subject.ifBlank { null }
+                info.keywords = keywords.ifBlank { null }
+                info.creator = creator.ifBlank { null }
+                info.producer = producer.ifBlank { null }
+                doc.documentInformation = info
+                // Remove stale XMP stream so viewers display the updated Info dictionary fields
+                runCatching { doc.documentCatalog.metadata = null }
             }
-            doc.documentInformation = info
             doc.save(outputFile)
         }
     }

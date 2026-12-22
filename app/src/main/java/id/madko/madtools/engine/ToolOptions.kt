@@ -129,6 +129,9 @@ data class ToolOptions(
     val metaTitle: String = "",
     val metaAuthor: String = "",
     val metaSubject: String = "",
+    val metaKeywords: String = "",
+    val metaCreator: String = "",
+    val metaProducer: String = "",
     val clearMetadata: Boolean = false,
 
     // Images

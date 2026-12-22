@@ -155,6 +155,25 @@ class WorkspaceViewModel(
                 }
             }
 
+            if (toolId == ToolId.EDIT_METADATA) {
+                val firstFile = docs.firstOrNull()?.cachedFile
+                if (firstFile != null) {
+                    val meta = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { toolProcessor.editForm.readMetadata(firstFile) }.getOrNull()
+                    }
+                    if (meta != null) {
+                        _options.value = _options.value.copy(
+                            metaTitle = meta.title,
+                            metaAuthor = meta.author,
+                            metaSubject = meta.subject,
+                            metaKeywords = meta.keywords,
+                            metaCreator = meta.creator,
+                            metaProducer = meta.producer
+                        )
+                    }
+                }
+            }
+
             _state.value = WorkspaceState.Ready(
                 files = docs,
                 showRamGuardWarning = warnRam

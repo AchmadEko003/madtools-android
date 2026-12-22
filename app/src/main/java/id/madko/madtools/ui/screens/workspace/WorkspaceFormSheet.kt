@@ -1217,7 +1217,13 @@ fun WorkspaceFormSheet(
                             )
                             Text("Hapus seluruh metadata (anonimisasi)")
                         }
-                        if (!options.clearMetadata) {
+                        if (options.clearMetadata) {
+                            Text(
+                                text = "Semua kolom info, tanggal pembuatan/ubah, key kustom, dan metadata XMP akan dihapus permanen.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
                             OutlinedTextField(
                                 value = options.metaTitle,
                                 onValueChange = { v -> onUpdateOptions { it.copy(metaTitle = v) } },
@@ -1236,6 +1242,27 @@ fun WorkspaceFormSheet(
                                 value = options.metaSubject,
                                 onValueChange = { v -> onUpdateOptions { it.copy(metaSubject = v) } },
                                 label = { Text("Subjek (Subject)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = options.metaKeywords,
+                                onValueChange = { v -> onUpdateOptions { it.copy(metaKeywords = v) } },
+                                label = { Text("Kata Kunci (Keywords)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = options.metaCreator,
+                                onValueChange = { v -> onUpdateOptions { it.copy(metaCreator = v) } },
+                                label = { Text("Pembuat (Creator)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            OutlinedTextField(
+                                value = options.metaProducer,
+                                onValueChange = { v -> onUpdateOptions { it.copy(metaProducer = v) } },
+                                label = { Text("Produsen (Producer)") },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )

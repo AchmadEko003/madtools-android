@@ -225,12 +225,15 @@ class ToolProcessor(
                 val tmp = fileRepository.createTempFile("metadata", ".pdf")
                 withContext(Dispatchers.IO) {
                     editForm.editMetadata(
-                        input,
-                        options.metaTitle,
-                        options.metaAuthor,
-                        options.metaSubject,
-                        options.clearMetadata,
-                        tmp
+                        inputFile = input,
+                        title = options.metaTitle,
+                        author = options.metaAuthor,
+                        subject = options.metaSubject,
+                        keywords = options.metaKeywords,
+                        creator = options.metaCreator,
+                        producer = options.metaProducer,
+                        clearAll = options.clearMetadata,
+                        outputFile = tmp
                     )
                 }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_metadata.pdf", "application/pdf")
