@@ -138,4 +138,9 @@
     <string name="tool_repair_pdf_desc">Recover PDF structure and xref table</string>
     <string name="tool_compare_pdf">Compare PDF</string>
     <string name="tool_compare_pdf_desc">Compare two PDF document versions</string>
+    <string name="pdf_to_word_mode_title">Conversion Mode</string>
+    <string name="pdf_to_word_mode_editable">Editable Layout</string>
+    <string name="pdf_to_word_mode_visual">Exact Visual (Image)</string>
+    <string name="pdf_to_word_mode_editable_desc">Text, tables, font styles, and images remain editable in Word</string>
+    <string name="pdf_to_word_mode_visual_desc">Each PDF page is embedded as a high-res image for 1:1 visual fidelity</string>
 </resources>

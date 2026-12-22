@@ -42,7 +42,7 @@ import id.madko.madtools.R
 enum class ToolCategory(@StringRes val titleRes: Int, val isHidden: Boolean = false) {
     ORGANIZE(R.string.cat_organize),
     EDIT_FORM(R.string.cat_edit_form),
-    CONVERT(R.string.cat_convert, isHidden = true),
+    CONVERT(R.string.cat_convert),
     IMAGES(R.string.cat_images),
     SECURITY(R.string.cat_security)
 }
@@ -112,7 +112,8 @@ data class ToolDefinition(
     @StringRes val descRes: Int,
     val icon: ImageVector,
     val acceptedMimeTypes: List<String>,
-    val allowMultipleFiles: Boolean = false
+    val allowMultipleFiles: Boolean = false,
+    val isHidden: Boolean = false
 )
 
 object ToolCatalog {
@@ -297,7 +298,8 @@ object ToolCatalog {
             titleRes = R.string.tool_pdf_to_excel,
             descRes = R.string.tool_pdf_to_excel_desc,
             icon = Icons.Outlined.TableChart,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isHidden = true
         ),
         ToolDefinition(
             id = ToolId.EXCEL_TO_PDF,
@@ -306,7 +308,8 @@ object ToolCatalog {
             titleRes = R.string.tool_excel_to_pdf,
             descRes = R.string.tool_excel_to_pdf_desc,
             icon = Icons.Outlined.TableChart,
-            acceptedMimeTypes = excelMime
+            acceptedMimeTypes = excelMime,
+            isHidden = true
         ),
         ToolDefinition(
             id = ToolId.PDF_TO_PPT,
@@ -315,7 +318,8 @@ object ToolCatalog {
             titleRes = R.string.tool_pdf_to_ppt,
             descRes = R.string.tool_pdf_to_ppt_desc,
             icon = Icons.Outlined.Slideshow,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isHidden = true
         ),
         ToolDefinition(
             id = ToolId.PPT_TO_PDF,
@@ -324,7 +328,8 @@ object ToolCatalog {
             titleRes = R.string.tool_ppt_to_pdf,
             descRes = R.string.tool_ppt_to_pdf_desc,
             icon = Icons.Outlined.Slideshow,
-            acceptedMimeTypes = pptMime
+            acceptedMimeTypes = pptMime,
+            isHidden = true
         ),
         ToolDefinition(
             id = ToolId.WEB_TO_PDF,
@@ -333,7 +338,8 @@ object ToolCatalog {
             titleRes = R.string.tool_web_to_pdf,
             descRes = R.string.tool_web_to_pdf_desc,
             icon = Icons.Outlined.Web,
-            acceptedMimeTypes = htmlMime
+            acceptedMimeTypes = htmlMime,
+            isHidden = true
         ),
 
         // 4. Gambar (4)

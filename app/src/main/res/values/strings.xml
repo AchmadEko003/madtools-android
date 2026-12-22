@@ -138,4 +138,9 @@
     <string name="tool_repair_pdf_desc">Pulihkan struktur dan tabel xref PDF</string>
     <string name="tool_compare_pdf">Bandingkan PDF</string>
     <string name="tool_compare_pdf_desc">Bandingkan isi dua versi PDF</string>
+    <string name="pdf_to_word_mode_title">Mode Konversi</string>
+    <string name="pdf_to_word_mode_editable">Layout Editable</string>
+    <string name="pdf_to_word_mode_visual">Visual Persis (Gambar)</string>
+    <string name="pdf_to_word_mode_editable_desc">Teks, tabel, gaya font, dan gambar dapat diedit di Word</string>
+    <string name="pdf_to_word_mode_visual_desc">Tiap halaman PDF disematkan sebagai gambar resolusi tinggi agar tampilan persis 1:1</string>
 </resources>

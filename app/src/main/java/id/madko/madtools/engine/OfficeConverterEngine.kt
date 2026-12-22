@@ -1,11 +1,15 @@
 package id.madko.madtools.engine
 
+import android.content.Context
 import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPage
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import id.madko.madtools.engine.docx.DocxParser
+import id.madko.madtools.engine.docx.DocxToPdfRenderer
+import id.madko.madtools.engine.docx.PdfToDocxConverter
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.io.File
@@ -18,17 +22,21 @@ import java.util.zip.ZipOutputStream
  * Pure Kotlin 100%-offline OOXML (.docx, .xlsx, .pptx) converter & Markdown extractor.
  * Avoids heavy Apache POI / java.awt dependencies while producing valid Office Open XML archives.
  */
-class OfficeConverterEngine {
+class OfficeConverterEngine(
+    private val context: Context? = null
+) {
 
-    fun pdfToWord(pdfFile: File, outputDocx: File): Int {
-        val pages = extractPdfPageTexts(pdfFile)
-        writeDocxFromPages(pages, outputDocx)
-        return pages.size
+    fun pdfToWord(
+        pdfFile: File,
+        outputDocx: File,
+        mode: PdfToWordMode = PdfToWordMode.EDITABLE_LAYOUT
+    ): Int {
+        return PdfToDocxConverter().convert(pdfFile, outputDocx, mode)
     }
 
     fun wordToPdf(docxFile: File, outputPdf: File) {
-        val paragraphs = readDocxParagraphs(docxFile)
-        writeLinesToPdf(paragraphs, outputPdf)
+        val parsed = DocxParser().parse(docxFile)
+        DocxToPdfRenderer().render(parsed, outputPdf, context)
     }
 
     fun wordToMarkdown(docxFile: File): String {

@@ -79,7 +79,7 @@ fun ToolsScreen(
 
     val filteredByCategory = remember(query, localizedTitles) {
         ToolCategory.entries.filterNot { it.isHidden }.mapNotNull { category ->
-            val tools = ToolCatalog.byCategory(category).filter { tool ->
+            val tools = ToolCatalog.byCategory(category).filterNot { it.isHidden }.filter { tool ->
                 if (query.isBlank()) true
                 else {
                     val (title, desc) = localizedTitles[tool.id] ?: ("" to "")

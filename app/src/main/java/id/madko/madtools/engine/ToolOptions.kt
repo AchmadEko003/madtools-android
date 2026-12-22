@@ -31,6 +31,11 @@ enum class PaperSize(val widthPt: Float, val heightPt: Float) {
     LETTER(612f, 792f)
 }
 
+enum class PdfToWordMode {
+    EDITABLE_LAYOUT,
+    EXACT_VISUAL
+}
+
 enum class WatermarkMode {
     TEXT,
     IMAGE
@@ -150,7 +155,10 @@ data class ToolOptions(
 
     // Web -> PDF
     val htmlContent: String = "",
-    val paperSize: PaperSize = PaperSize.A4
+    val paperSize: PaperSize = PaperSize.A4,
+
+    // PDF -> Word
+    val pdfToWordMode: PdfToWordMode = PdfToWordMode.EDITABLE_LAYOUT
 )
 
 data class ProcessOutcome(

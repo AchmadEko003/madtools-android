@@ -19,7 +19,7 @@ class ToolProcessor(
     private val security = PdfSecurityEngine()
     private val imageEngine = PdfImageEngine()
     val editForm = PdfEditFormEngine()
-    private val office = OfficeConverterEngine()
+    private val office = OfficeConverterEngine(context)
     private val webToPdf = WebToPdfEngine(context)
 
     suspend fun process(
@@ -255,13 +255,14 @@ class ToolProcessor(
             ToolId.PDF_TO_WORD -> {
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("word", ".docx")
-                val pages = withContext(Dispatchers.IO) { office.pdfToWord(input, tmp) }
+                val pages = withContext(Dispatchers.IO) { office.pdfToWord(input, tmp, options.pdfToWordMode) }
                 val saved = fileRepository.saveToDocumentsMadTools(
                     tmp,
                     "${baseName}.docx",
                     "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
                 )
-                ProcessOutcome(saved, saved.name, "Converted $pages page(s) to Word (.docx)")
+                val modeLabel = if (options.pdfToWordMode == PdfToWordMode.EXACT_VISUAL) "visual" else "editable"
+                ProcessOutcome(saved, saved.name, "Converted $pages page(s) to Word (.docx, $modeLabel)")
             }
 
             ToolId.WORD_TO_PDF -> {

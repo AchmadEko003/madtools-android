@@ -86,6 +86,7 @@ import id.madko.madtools.engine.ImageExportFormat
 import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PdfFontFamily
+import id.madko.madtools.engine.PdfToWordMode
 import id.madko.madtools.engine.PaperSize
 import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.TextLineEdit
@@ -109,6 +110,7 @@ fun toolHasFormSheet(toolId: ToolId): Boolean = toolId in setOf(
     ToolId.PAGE_LAYOUT,
     ToolId.PDF_TO_IMAGES,
     ToolId.EXTRACT_IMAGES,
+    ToolId.PDF_TO_WORD,
     ToolId.WEB_TO_PDF
 )
 
@@ -1381,6 +1383,38 @@ fun WorkspaceFormSheet(
                                 )
                             }
                         }
+                    }
+
+                    ToolId.PDF_TO_WORD -> {
+                        Text(
+                            text = stringResource(R.string.pdf_to_word_mode_title),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = options.pdfToWordMode == PdfToWordMode.EDITABLE_LAYOUT,
+                                onClick = {
+                                    onUpdateOptions { it.copy(pdfToWordMode = PdfToWordMode.EDITABLE_LAYOUT) }
+                                },
+                                label = { Text(stringResource(R.string.pdf_to_word_mode_editable)) }
+                            )
+                            FilterChip(
+                                selected = options.pdfToWordMode == PdfToWordMode.EXACT_VISUAL,
+                                onClick = {
+                                    onUpdateOptions { it.copy(pdfToWordMode = PdfToWordMode.EXACT_VISUAL) }
+                                },
+                                label = { Text(stringResource(R.string.pdf_to_word_mode_visual)) }
+                            )
+                        }
+                        Text(
+                            text = if (options.pdfToWordMode == PdfToWordMode.EDITABLE_LAYOUT) {
+                                stringResource(R.string.pdf_to_word_mode_editable_desc)
+                            } else {
+                                stringResource(R.string.pdf_to_word_mode_visual_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
 
                     ToolId.WEB_TO_PDF -> {

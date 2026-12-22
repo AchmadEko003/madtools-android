@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -409,6 +410,7 @@ fun WorkspaceScreen(
                                     FilledTonalButton(
                                         onClick = { showFormSheet = true },
                                         shape = CircleShape,
+                                        contentPadding = PaddingValues(0.dp),
                                         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                                         colors = ButtonDefaults.filledTonalButtonColors(
                                             containerColor = MaterialTheme.colorScheme.surface,
@@ -418,17 +420,12 @@ fun WorkspaceScreen(
                                             defaultElevation = 0.dp,
                                             pressedElevation = 0.dp
                                         ),
-                                        modifier = Modifier.height(50.dp)
+                                        modifier = Modifier.size(50.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Outlined.Tune,
                                             contentDescription = "Form",
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(6.dp))
-                                        Text(
-                                            text = if (toolId == ToolId.SIGN_PDF) "TTD" else "Form",
-                                            fontWeight = FontWeight.SemiBold
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }

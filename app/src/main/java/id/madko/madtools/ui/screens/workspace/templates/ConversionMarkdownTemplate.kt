@@ -109,38 +109,54 @@ fun ConversionMarkdownTemplate(
         }
 
         files.forEach { doc ->
-            Card(
-                shape = RoundedCornerShape(16.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                if (isPdfSource) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+            if (isPdfSource) {
+                val maxPages = doc.pageCount.coerceAtLeast(1)
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier
+                        .fillMaxWidth(0.70f)
+                        .align(Alignment.CenterHorizontally)
+                ) {
+                    PdfPageThumbnail(
+                        pdfFile = doc.cachedFile,
+                        pageIndex = 0,
+                        previewRepository = previewRepository,
+                        targetWidthPx = 720,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                Card(
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp)
                     ) {
-                        PdfPageThumbnail(
-                            pdfFile = doc.cachedFile,
-                            pageIndex = 0,
-                            previewRepository = previewRepository,
-                            modifier = Modifier.width(104.dp)
+                        Text(
+                            text = doc.name,
+                            style = MaterialTheme.typography.titleSmall,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Text(
-                                text = doc.name,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = "${FileRepository.formatFileSize(doc.sizeBytes)} • ${doc.pageCount} halaman",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Hal. 1/$maxPages • ${FileRepository.formatFileSize(doc.sizeBytes)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
-                } else {
+                }
+            } else {
+                Card(
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                ) {
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
