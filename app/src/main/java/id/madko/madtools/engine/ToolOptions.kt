@@ -49,6 +49,43 @@ data class NormalizedBox(
     val height: Float = 0.12f
 )
 
+enum class PdfFontFamily(val label: String) {
+    SOURCE("Asli"),
+    SANS("Sans"),
+    SERIF("Serif"),
+    MONO("Mono")
+}
+
+data class OcrTextLine(
+    val id: String,
+    val pageIndex: Int,
+    val text: String,
+    val box: NormalizedBox,
+    val bgColorArgb: Int = 0xFFFFFFFF.toInt(),
+    val textColorArgb: Int = 0xFF000000.toInt(),
+    val fontFamily: PdfFontFamily = PdfFontFamily.SANS,
+    val rawFontName: String? = null,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false,
+    val isFontApplicable: Boolean = false
+)
+
+data class TextLineEdit(
+    val id: String,
+    val pageIndex: Int,
+    val originalText: String,
+    val newText: String,
+    val box: NormalizedBox,
+    val bgColorArgb: Int? = 0xFFFFFFFF.toInt(),
+    val textColorArgb: Int = 0xFF000000.toInt(),
+    val fontSizeScale: Float = 1.0f,
+    val fontFamily: PdfFontFamily = PdfFontFamily.SANS,
+    val sourceFontName: String? = null,
+    val fallbackFontFamily: PdfFontFamily = PdfFontFamily.SANS,
+    val isBold: Boolean = false,
+    val isItalic: Boolean = false
+)
+
 data class ToolOptions(
     // Page Grid (Organize)
     val selectedPageIndices: List<Int> = emptyList(),
@@ -85,6 +122,10 @@ data class ToolOptions(
     val password: String = "",
     val findText: String = "",
     val replaceText: String = "",
+    val ocrLinesByPage: Map<Int, List<OcrTextLine>> = emptyMap(),
+    val ocrScanningPage: Int? = null,
+    val selectedTextLineId: String? = null,
+    val textEdits: Map<String, TextLineEdit> = emptyMap(),
     val metaTitle: String = "",
     val metaAuthor: String = "",
     val metaSubject: String = "",

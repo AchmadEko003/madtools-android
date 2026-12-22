@@ -97,7 +97,7 @@
     <string name="tool_create_form">Buat Formulir</string>
     <string name="tool_create_form_desc">Tambahkan kolom teks interaktif pada PDF</string>
     <string name="tool_edit_text">Edit Teks</string>
-    <string name="tool_edit_text_desc">Cari dan ganti teks di dalam PDF</string>
+    <string name="tool_edit_text_desc">Pindai teks halaman lalu ketuk untuk mengedit</string>
     <string name="tool_edit_metadata">Metadata</string>
     <string name="tool_edit_metadata_desc">Ubah atau hapus informasi metadata PDF</string>
 

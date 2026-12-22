@@ -628,6 +628,371 @@ class PdfEditFormEngine {
         }
     }
 
+    /**
+     * Inspects PDF text operators on [pageIndex] and enriches each OCR line with its
+     * detected PDF font name, mapped standard family (Sans/Serif/Mono), bold/italic flags,
+     * and whether the font can be applied directly via built-in offline PDF Type1 fonts.
+     */
+    fun detectFontsForLines(
+        inputFile: File,
+        pageIndex: Int,
+        lines: List<OcrTextLine>
+    ): List<OcrTextLine> {
+        if (lines.isEmpty()) return lines
+        return runCatching {
+            PDDocument.load(inputFile).use { doc ->
+                if (pageIndex !in 0 until doc.numberOfPages) return@use lines
+                val page = doc.getPage(pageIndex)
+                val mediaBox = page.mediaBox ?: PDRectangle.A4
+                val parser = PDFStreamParser(page)
+                parser.parse()
+                val tokens = parser.tokens ?: return@use lines
+
+                data class FontSpan(val rect: PDRectangle, val fontName: String)
+                val spans = mutableListOf<FontSpan>()
+
+                val ctmStack = ArrayDeque<Matrix>()
+                var ctm = Matrix()
+                var textMatrix = Matrix()
+                var textLineMatrix = Matrix()
+                var textLeading = 0f
+                var currentFont: PDFont? = null
+                var currentFontName: String? = null
+                var currentFontSize = 12f
+                val operands = ArrayList<Any>()
+
+                fun estimateWidth(cosStr: COSString, scaleX: Float): Float {
+                    val bytes = cosStr.bytes
+                    if (bytes.isEmpty()) return 0f
+                    val font = currentFont
+                    val w1000 = if (font != null) {
+                        runCatching {
+                            var sum = 0f
+                            for (b in bytes) sum += font.getWidth(b.toInt() and 0xFF)
+                            sum
+                        }.getOrElse { bytes.size * 500f }
+                    } else {
+                        bytes.size * 500f
+                    }
+                    return (w1000 / 1000f) * currentFontSize * kotlin.math.abs(scaleX).coerceAtLeast(0.01f)
+                }
+
+                for (token in tokens) {
+                    if (token !is Operator) {
+                        operands.add(token)
+                        continue
+                    }
+                    when (token.name) {
+                        "q" -> ctmStack.addLast(ctm.clone())
+                        "Q" -> if (ctmStack.isNotEmpty()) ctm = ctmStack.removeLast()
+                        "cm" -> if (operands.size >= 6) {
+                            val nums = operands.takeLast(6).mapNotNull { (it as? COSNumber)?.floatValue() }
+                            if (nums.size == 6) {
+                                ctm = Matrix(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]).multiply(ctm)
+                            }
+                        }
+                        "BT" -> {
+                            textMatrix = Matrix()
+                            textLineMatrix = Matrix()
+                        }
+                        "Tf" -> {
+                            val fontCosName = operands.getOrNull(0) as? COSName
+                            val fontSizeNum = operands.getOrNull(1) as? COSNumber
+                            if (fontCosName != null) {
+                                currentFont = runCatching { page.resources?.getFont(fontCosName) }.getOrNull()
+                                currentFontName = currentFont?.name?.substringAfter('+')?.ifBlank { null }
+                            }
+                            if (fontSizeNum != null) currentFontSize = fontSizeNum.floatValue()
+                        }
+                        "TL" -> (operands.lastOrNull() as? COSNumber)?.let { textLeading = it.floatValue() }
+                        "Tm" -> if (operands.size >= 6) {
+                            val nums = operands.takeLast(6).mapNotNull { (it as? COSNumber)?.floatValue() }
+                            if (nums.size == 6) {
+                                val m = Matrix(nums[0], nums[1], nums[2], nums[3], nums[4], nums[5])
+                                textMatrix = m
+                                textLineMatrix = m.clone()
+                            }
+                        }
+                        "Td", "TD" -> {
+                            val tx = (operands.getOrNull(0) as? COSNumber)?.floatValue() ?: 0f
+                            val ty = (operands.getOrNull(1) as? COSNumber)?.floatValue() ?: 0f
+                            if (token.name == "TD") textLeading = -ty
+                            textLineMatrix = Matrix.getTranslateInstance(tx, ty).multiply(textLineMatrix)
+                            textMatrix = textLineMatrix.clone()
+                        }
+                        "T*" -> {
+                            textLineMatrix = Matrix.getTranslateInstance(0f, -textLeading).multiply(textLineMatrix)
+                            textMatrix = textLineMatrix.clone()
+                        }
+                        "Tj", "'", "\"" -> {
+                            if (token.name == "'" || token.name == "\"") {
+                                textLineMatrix = Matrix.getTranslateInstance(0f, -textLeading).multiply(textLineMatrix)
+                                textMatrix = textLineMatrix.clone()
+                            }
+                            val cosStr = operands.lastOrNull() as? COSString
+                            val fn = currentFontName
+                            val render = textMatrix.multiply(ctm)
+                            val w = if (cosStr != null) estimateWidth(cosStr, render.scalingFactorX) else 0f
+                            val h = kotlin.math.abs(currentFontSize * render.scalingFactorY).coerceAtLeast(6f)
+                            if (fn != null && w > 0f) {
+                                spans.add(FontSpan(PDRectangle(render.translateX, render.translateY - h * 0.2f, w, h), fn))
+                            }
+                            if (w > 0f) {
+                                textMatrix = Matrix.getTranslateInstance(
+                                    w / kotlin.math.abs(ctm.scalingFactorX).coerceAtLeast(0.01f),
+                                    0f
+                                ).multiply(textMatrix)
+                            }
+                        }
+                        "TJ" -> {
+                            val arr = operands.lastOrNull() as? COSArray
+                            val fn = currentFontName
+                            if (arr != null) {
+                                val render = textMatrix.multiply(ctm)
+                                val scaleX = kotlin.math.abs(render.scalingFactorX).coerceAtLeast(0.01f)
+                                val h = kotlin.math.abs(currentFontSize * render.scalingFactorY).coerceAtLeast(6f)
+                                var cursorX = 0f
+                                for (el in arr) {
+                                    when (el) {
+                                        is COSNumber -> cursorX -= (el.floatValue() / 1000f) * currentFontSize * scaleX
+                                        is COSString -> cursorX += estimateWidth(el, render.scalingFactorX)
+                                    }
+                                }
+                                if (fn != null && cursorX > 0f) {
+                                    spans.add(FontSpan(PDRectangle(render.translateX, render.translateY - h * 0.2f, cursorX, h), fn))
+                                }
+                                if (cursorX != 0f) {
+                                    textMatrix = Matrix.getTranslateInstance(
+                                        cursorX / kotlin.math.abs(ctm.scalingFactorX).coerceAtLeast(0.01f),
+                                        0f
+                                    ).multiply(textMatrix)
+                                }
+                            }
+                        }
+                    }
+                    operands.clear()
+                }
+
+                lines.map { line ->
+                    val b = line.box
+                    val lineRect = PDRectangle(
+                        mediaBox.lowerLeftX + mediaBox.width * b.left.coerceIn(0f, 1f),
+                        mediaBox.lowerLeftY + mediaBox.height * (1f - b.top - b.height).coerceIn(0f, 1f),
+                        mediaBox.width * b.width.coerceIn(0.01f, 1f),
+                        mediaBox.height * b.height.coerceIn(0.01f, 1f)
+                    )
+                    val matched = spans
+                        .filter { rectsOverlap(it.rect, lineRect) }
+                        .groupingBy { it.fontName }
+                        .eachCount()
+                        .maxByOrNull { it.value }
+                        ?.key
+
+                    if (matched == null) {
+                        line.copy(
+                            rawFontName = null,
+                            fontFamily = PdfFontFamily.SANS,
+                            isBold = false,
+                            isItalic = false,
+                            isFontApplicable = false
+                        )
+                    } else {
+                        val (family, bold, italic, applicable) = classifyPdfFont(matched)
+                        line.copy(
+                            rawFontName = matched,
+                            fontFamily = family,
+                            isBold = bold,
+                            isItalic = italic,
+                            isFontApplicable = applicable
+                        )
+                    }
+                }
+            }
+        }.getOrDefault(lines)
+    }
+
+    private data class FontClassification(
+        val family: PdfFontFamily,
+        val isBold: Boolean,
+        val isItalic: Boolean,
+        val isApplicable: Boolean
+    )
+
+    private fun classifyPdfFont(rawName: String): FontClassification {
+        val lower = rawName.lowercase()
+        val isBold = listOf("bold", "black", "heavy", "semibold", "demi", "extrabold").any { it in lower }
+        val isItalic = listOf("italic", "oblique", "slant").any { it in lower }
+
+        // Known non-mappable / decorative / symbol fonts → guard as not directly applicable
+        val isUnsupported = listOf(
+            "wingding", "webding", "symbol", "dingbat", "zapf",
+            "script", "brush", "hand", "comic", "emoji", "math",
+            "notosansjp", "notosanskr", "notosanssc", "notosanstc",
+            "cidfont", "msmincho", "msgothic", "simsun", "malgun"
+        ).any { it in lower }
+
+        return when {
+            isUnsupported -> FontClassification(PdfFontFamily.SANS, isBold, isItalic, isApplicable = false)
+            listOf("courier", "mono", "consola", "menlo", "monaco", "fira", "inconsolata", "sourcecode").any { it in lower } ->
+                FontClassification(PdfFontFamily.MONO, isBold, isItalic, isApplicable = true)
+            listOf("times", "serif", "georgia", "garamond", "cambria", "palatino", "bookantiqua", "baskerville", "charter", "merriweather", "lora").any { it in lower } ->
+                FontClassification(PdfFontFamily.SERIF, isBold, isItalic, isApplicable = true)
+            listOf("helvetica", "arial", "sans", "calibri", "roboto", "inter", "verdana", "tahoma", "segoe", "lato", "nunito", "opensans", "dejavusans", "liberation", "futura", "avenir").any { it in lower } ->
+                FontClassification(PdfFontFamily.SANS, isBold, isItalic, isApplicable = true)
+            else -> FontClassification(PdfFontFamily.SANS, isBold, isItalic, isApplicable = false)
+        }
+    }
+
+    private fun resolveStandardFont(family: PdfFontFamily, bold: Boolean, italic: Boolean): PDType1Font =
+        when (family) {
+            PdfFontFamily.SOURCE, PdfFontFamily.SANS -> when {
+                bold && italic -> PDType1Font.HELVETICA_BOLD_OBLIQUE
+                bold -> PDType1Font.HELVETICA_BOLD
+                italic -> PDType1Font.HELVETICA_OBLIQUE
+                else -> PDType1Font.HELVETICA
+            }
+            PdfFontFamily.SERIF -> when {
+                bold && italic -> PDType1Font.TIMES_BOLD_ITALIC
+                bold -> PDType1Font.TIMES_BOLD
+                italic -> PDType1Font.TIMES_ITALIC
+                else -> PDType1Font.TIMES_ROMAN
+            }
+            PdfFontFamily.MONO -> when {
+                bold && italic -> PDType1Font.COURIER_BOLD_OBLIQUE
+                bold -> PDType1Font.COURIER_BOLD
+                italic -> PDType1Font.COURIER_OBLIQUE
+                else -> PDType1Font.COURIER
+            }
+        }
+
+    private fun findPageFontByName(page: PDPage, targetCleanName: String): PDFont? {
+        val resources = page.resources ?: return null
+        val names = resources.fontNames ?: return null
+        for (cosName in names) {
+            val font = runCatching { resources.getFont(cosName) }.getOrNull() ?: continue
+            val clean = font.name?.substringAfter('+')
+            if (clean == targetCleanName) return font
+        }
+        return null
+    }
+
+    fun applyTextEdits(
+        inputFile: File,
+        edits: List<TextLineEdit>,
+        outputFile: File
+    ): Int {
+        if (edits.isEmpty()) {
+            inputFile.copyTo(outputFile, overwrite = true)
+            return 0
+        }
+        val byPage = edits.groupBy { it.pageIndex }
+        PDDocument.load(inputFile).use { doc ->
+            var applied = 0
+            for ((pageIndex, pageEdits) in byPage) {
+                if (pageIndex !in 0 until doc.numberOfPages) continue
+                val page = doc.getPage(pageIndex)
+                val mediaBox = page.mediaBox ?: PDRectangle.A4
+
+                // First remove the original text/image content underneath each edited line
+                val rects = pageEdits.map { edit ->
+                    val b = edit.box
+                    val w = mediaBox.width * b.width.coerceIn(0.01f, 1f)
+                    val h = mediaBox.height * b.height.coerceIn(0.01f, 1f)
+                    val x = mediaBox.lowerLeftX + mediaBox.width * b.left.coerceIn(0f, 1f)
+                    val y = mediaBox.lowerLeftY + mediaBox.height * (1f - b.top - b.height).coerceIn(0f, 1f)
+                    edit to PDRectangle(x, y, w, h)
+                }
+
+                for ((_, rect) in rects) {
+                    stripTextInRect(doc, page, rect)
+                }
+
+                // Draw optional background patch + styled replacement text preserving the rest of the page
+                PDPageContentStream(
+                    doc,
+                    page,
+                    PDPageContentStream.AppendMode.APPEND,
+                    true,
+                    true
+                ).use { cs ->
+                    for ((edit, rect) in rects) {
+                        val bg = edit.bgColorArgb
+                        if (bg != null) {
+                            val padX = 1.5f
+                            val padY = 1.0f
+                            val br = ((bg shr 16) and 0xFF) / 255f
+                            val bgG = ((bg shr 8) and 0xFF) / 255f
+                            val bb = (bg and 0xFF) / 255f
+                            cs.setNonStrokingColor(br, bgG, bb)
+                            cs.addRect(
+                                rect.lowerLeftX - padX,
+                                rect.lowerLeftY - padY,
+                                rect.width + padX * 2f,
+                                rect.height + padY * 2f
+                            )
+                            cs.fill()
+                        }
+
+                        val safeText = foldWinAnsi(edit.newText)
+                        if (safeText.isNotBlank()) {
+                            val sourceFont: PDFont? = if (
+                                edit.fontFamily == PdfFontFamily.SOURCE && edit.sourceFontName != null
+                            ) {
+                                findPageFontByName(page, edit.sourceFontName)?.takeIf { f ->
+                                    runCatching { f.encode(safeText) }.isSuccess
+                                }
+                            } else {
+                                null
+                            }
+                            val font: PDFont = sourceFont ?: runCatching {
+                                resolveStandardFont(edit.fallbackFontFamily, edit.isBold, edit.isItalic)
+                            }.getOrElse { PDType1Font.HELVETICA }
+                            val baseSize = (rect.height * 0.78f).coerceIn(5f, 72f)
+                            var fontSize = (baseSize * edit.fontSizeScale.coerceIn(0.5f, 2.0f)).coerceIn(4f, 96f)
+                            val rawW = runCatching { font.getStringWidth(safeText) / 1000f * fontSize }.getOrDefault(0f)
+                            val maxAllowedW = (mediaBox.upperRightX - rect.lowerLeftX - 8f).coerceAtLeast(rect.width)
+                            if (rawW > maxAllowedW && rawW > 0f) {
+                                fontSize = (fontSize * (maxAllowedW / rawW)).coerceAtLeast(4f)
+                            }
+                            val baselineY = rect.lowerLeftY + (rect.height - fontSize * 0.72f) * 0.5f
+                            val fg = edit.textColorArgb
+                            val tr = ((fg shr 16) and 0xFF) / 255f
+                            val tg = ((fg shr 8) and 0xFF) / 255f
+                            val tb = (fg and 0xFF) / 255f
+                            cs.setNonStrokingColor(tr, tg, tb)
+                            cs.beginText()
+                            cs.setFont(font, fontSize)
+                            cs.newLineAtOffset(rect.lowerLeftX, baselineY)
+                            cs.showText(safeText)
+                            cs.endText()
+                        }
+                        applied++
+                    }
+                }
+            }
+            doc.save(outputFile)
+            return applied
+        }
+    }
+
+    private fun foldWinAnsi(text: String): String {
+        val sb = StringBuilder(text.length)
+        for (ch in text) {
+            when (ch) {
+                '\u2018', '\u2019', '\u201A', '\u201B', '\u2032' -> sb.append('\'')
+                '\u201C', '\u201D', '\u201E', '\u2033' -> sb.append('"')
+                '\u2013', '\u2014', '\u2212' -> sb.append('-')
+                '\u00A0', '\u202F', '\u2007', '\u2009' -> sb.append(' ')
+                '\u2026' -> sb.append("...")
+                '\uFB01' -> sb.append("fi")
+                '\uFB02' -> sb.append("fl")
+                '\u200B', '\u2060', '\u00AD' -> Unit
+                else -> if (ch.code in 0x20..0x7E || ch.code in 0xA1..0xFF) sb.append(ch) else sb.append(' ')
+            }
+        }
+        return sb.toString()
+    }
+
     fun editTextFindReplace(
         inputFile: File,
         findText: String,

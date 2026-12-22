@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Paint
 import android.graphics.Path as AndroidPath
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -30,7 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
@@ -43,7 +47,9 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -72,14 +78,17 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.R
 import id.madko.madtools.engine.ImageExportFormat
 import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
+import id.madko.madtools.engine.PdfFontFamily
 import id.madko.madtools.engine.PaperSize
 import id.madko.madtools.engine.SignPageScope
+import id.madko.madtools.engine.TextLineEdit
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
 import id.madko.madtools.model.ToolCatalog
@@ -105,7 +114,7 @@ fun toolHasFormSheet(toolId: ToolId): Boolean = toolId in setOf(
 
 fun toolMissingRequiredInput(toolId: ToolId, options: ToolOptions): Boolean = when (toolId) {
     ToolId.PROTECT_PDF, ToolId.UNLOCK_PDF -> options.password.isBlank()
-    ToolId.EDIT_TEXT -> options.findText.isBlank()
+    ToolId.EDIT_TEXT -> options.textEdits.isEmpty() && options.findText.isBlank()
     else -> false
 }
 
@@ -718,6 +727,472 @@ fun WorkspaceFormSheet(
                     }
 
                     ToolId.EDIT_TEXT -> {
+                        val allLines = options.ocrLinesByPage.values.flatten()
+                        val selectedLine = allLines.firstOrNull { it.id == options.selectedTextLineId }
+                        val currentPageLines = options.ocrLinesByPage[options.targetPageIndex].orEmpty()
+
+                        if (selectedLine != null) {
+                            val existingEdit = options.textEdits[selectedLine.id]
+                            var draftText by remember(selectedLine.id, existingEdit?.newText) {
+                                mutableStateOf(existingEdit?.newText ?: selectedLine.text)
+                            }
+                            var draftBgColor by remember(selectedLine.id, existingEdit) {
+                                mutableStateOf<Int?>(if (existingEdit != null) existingEdit.bgColorArgb else selectedLine.bgColorArgb)
+                            }
+                            var draftTextColor by remember(selectedLine.id, existingEdit?.textColorArgb) {
+                                mutableStateOf(existingEdit?.textColorArgb ?: selectedLine.textColorArgb)
+                            }
+                            var draftFontScale by remember(selectedLine.id, existingEdit?.fontSizeScale) {
+                                mutableFloatStateOf(existingEdit?.fontSizeScale ?: 1.0f)
+                            }
+                            var draftFontFamily by remember(selectedLine.id, existingEdit?.fontFamily) {
+                                mutableStateOf(
+                                    existingEdit?.fontFamily ?: if (selectedLine.isFontApplicable && selectedLine.rawFontName != null) {
+                                        PdfFontFamily.SOURCE
+                                    } else {
+                                        selectedLine.fontFamily
+                                    }
+                                )
+                            }
+                            var draftBold by remember(selectedLine.id, existingEdit?.isBold) {
+                                mutableStateOf(existingEdit?.isBold ?: selectedLine.isBold)
+                            }
+                            var draftItalic by remember(selectedLine.id, existingEdit?.isItalic) {
+                                mutableStateOf(existingEdit?.isItalic ?: selectedLine.isItalic)
+                            }
+                            var showAdvancedStyle by remember(selectedLine.id) {
+                                mutableStateOf(false)
+                            }
+
+                            val fgPresets = remember(selectedLine.id) {
+                                listOf(
+                                    selectedLine.textColorArgb,
+                                    0xFF000000.toInt(),
+                                    0xFFFFFFFF.toInt(),
+                                    0xFF4B5563.toInt(),
+                                    0xFFD32F2F.toInt(),
+                                    0xFF1D9BF0.toInt(),
+                                    0xFF1E3A8A.toInt(),
+                                    0xFF2E7D32.toInt()
+                                ).distinct()
+                            }
+                            val bgPresets = remember(selectedLine.id) {
+                                listOf(
+                                    selectedLine.bgColorArgb,
+                                    0xFFFFFFFF.toInt(),
+                                    0xFFF4F5F7.toInt(),
+                                    0xFFFEF3C7.toInt(),
+                                    0xFFE3F3FE.toInt(),
+                                    0xFF1A1A1A.toInt(),
+                                    0xFF1E3A8A.toInt(),
+                                    0xFFD32F2F.toInt()
+                                ).distinct()
+                            }
+
+                            Text(
+                                text = "Teks Terpilih (Hal. ${selectedLine.pageIndex + 1})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            // Live preview box reflecting background color, text color, weight, and size
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(draftBgColor?.let { Color(it) } ?: MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f))
+                                    .border(
+                                        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        RoundedCornerShape(10.dp)
+                                    )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Text(
+                                    text = draftText.ifBlank { "(dihapus)" },
+                                    color = Color(draftTextColor),
+                                    fontWeight = if (draftBold) FontWeight.Bold else FontWeight.Normal,
+                                    fontStyle = if (draftItalic) androidx.compose.ui.text.font.FontStyle.Italic else androidx.compose.ui.text.font.FontStyle.Normal,
+                                    fontFamily = when (
+                                        if (draftFontFamily == PdfFontFamily.SOURCE) selectedLine.fontFamily else draftFontFamily
+                                    ) {
+                                        PdfFontFamily.SOURCE, PdfFontFamily.SANS -> androidx.compose.ui.text.font.FontFamily.SansSerif
+                                        PdfFontFamily.SERIF -> androidx.compose.ui.text.font.FontFamily.Serif
+                                        PdfFontFamily.MONO -> androidx.compose.ui.text.font.FontFamily.Monospace
+                                    },
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        fontSize = MaterialTheme.typography.bodyLarge.fontSize * draftFontScale.coerceIn(0.6f, 1.8f)
+                                    ),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            OutlinedTextField(
+                                value = draftText,
+                                onValueChange = { draftText = it },
+                                label = { Text("Ubah teks") },
+                                modifier = Modifier.fillMaxWidth()
+                            )
+
+                            // Collapsible advanced style expander (font size, weight, text & background colors)
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clickable { showAdvancedStyle = !showAdvancedStyle }
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Palette,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                            Text(
+                                                text = "Gaya Lanjutan",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Medium
+                                            )
+                                        }
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            // Mini preview dots for current text & background colors
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(Color(draftTextColor))
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            )
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(14.dp)
+                                                    .clip(CircleShape)
+                                                    .background(draftBgColor?.let { Color(it) } ?: Color.Transparent)
+                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)
+                                            )
+                                            Icon(
+                                                imageVector = if (showAdvancedStyle) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                                contentDescription = if (showAdvancedStyle) "Tutup gaya lanjutan" else "Buka gaya lanjutan",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                        }
+                                    }
+
+                                    AnimatedVisibility(visible = showAdvancedStyle) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            HorizontalDivider()
+
+                                            // Detected font family + guard banner if font cannot be applied directly
+                                            if (selectedLine.rawFontName != null) {
+                                                Text(
+                                                    text = if (selectedLine.isFontApplicable) {
+                                                        "Font terdeteksi: ${selectedLine.rawFontName}"
+                                                    } else {
+                                                        "Font '${selectedLine.rawFontName}' tidak didukung langsung — menggunakan fallback ${draftFontFamily.label}."
+                                                    },
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = if (selectedLine.isFontApplicable) {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    } else {
+                                                        MaterialTheme.colorScheme.error
+                                                    }
+                                                )
+                                            } else {
+                                                Text(
+                                                    text = "Font asli tidak terdeteksi (scan/gambar) — menggunakan fallback ${draftFontFamily.label}.",
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                                )
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Font",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    modifier = Modifier.padding(end = 4.dp)
+                                                )
+                                                val availableFamilies = remember(selectedLine.id) {
+                                                    if (selectedLine.isFontApplicable && selectedLine.rawFontName != null) {
+                                                        listOf(PdfFontFamily.SOURCE, PdfFontFamily.SANS, PdfFontFamily.SERIF, PdfFontFamily.MONO)
+                                                    } else {
+                                                        listOf(PdfFontFamily.SANS, PdfFontFamily.SERIF, PdfFontFamily.MONO)
+                                                    }
+                                                }
+                                                availableFamilies.forEach { family ->
+                                                    val chipLabel = if (family == PdfFontFamily.SOURCE && selectedLine.rawFontName != null) {
+                                                        selectedLine.rawFontName.substringBefore('-').take(10)
+                                                    } else {
+                                                        family.label
+                                                    }
+                                                    FilterChip(
+                                                        selected = draftFontFamily == family,
+                                                        onClick = { draftFontFamily = family },
+                                                        label = { Text(chipLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                                                    )
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Ukuran Font", style = MaterialTheme.typography.labelMedium)
+                                                Text(
+                                                    text = "${(draftFontScale * 100).roundToInt()}%",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    color = MaterialTheme.colorScheme.primary,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            Slider(
+                                                value = draftFontScale,
+                                                onValueChange = { draftFontScale = it },
+                                                valueRange = 0.5f..2.0f
+                                            )
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    text = "Ketebalan",
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    modifier = Modifier.padding(end = 4.dp)
+                                                )
+                                                FilterChip(
+                                                    selected = !draftBold,
+                                                    onClick = { draftBold = false },
+                                                    label = { Text("Normal") }
+                                                )
+                                                FilterChip(
+                                                    selected = draftBold,
+                                                    onClick = { draftBold = true },
+                                                    label = { Text("Tebal", fontWeight = FontWeight.Bold) }
+                                                )
+                                                FilterChip(
+                                                    selected = draftItalic,
+                                                    onClick = { draftItalic = !draftItalic },
+                                                    label = {
+                                                        Text(
+                                                            "Miring",
+                                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
+                                                        )
+                                                    }
+                                                )
+                                            }
+
+                                            Text("Warna Teks", style = MaterialTheme.typography.labelMedium)
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                fgPresets.forEach { argb ->
+                                                    val isSelected = draftTextColor == argb
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(26.dp)
+                                                            .clip(CircleShape)
+                                                            .border(
+                                                                width = if (isSelected) 2.dp else 1.dp,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                                shape = CircleShape
+                                                            )
+                                                            .padding(3.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(argb))
+                                                            .clickable { draftTextColor = argb }
+                                                    )
+                                                }
+                                            }
+
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.SpaceBetween,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text("Warna Latar", style = MaterialTheme.typography.labelMedium)
+                                                FilterChip(
+                                                    selected = draftBgColor == null,
+                                                    onClick = {
+                                                        draftBgColor = if (draftBgColor == null) selectedLine.bgColorArgb else null
+                                                    },
+                                                    label = { Text("Transparan") }
+                                                )
+                                            }
+                                            Row(
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                bgPresets.forEach { argb ->
+                                                    val isSelected = draftBgColor == argb
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(26.dp)
+                                                            .clip(CircleShape)
+                                                            .border(
+                                                                width = if (isSelected) 2.dp else 1.dp,
+                                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                                shape = CircleShape
+                                                            )
+                                                            .padding(3.dp)
+                                                            .clip(CircleShape)
+                                                            .background(Color(argb))
+                                                            .clickable { draftBgColor = argb }
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedButton(
+                                    onClick = {
+                                        onUpdateOptions { opt ->
+                                            opt.copy(
+                                                textEdits = opt.textEdits - selectedLine.id,
+                                                selectedTextLineId = null
+                                            )
+                                        }
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text(if (existingEdit != null) "Hapus Edit" else "Batal")
+                                }
+                                Button(
+                                    onClick = {
+                                        onUpdateOptions { opt ->
+                                            val updatedEdits = opt.textEdits + (
+                                                selectedLine.id to TextLineEdit(
+                                                    id = selectedLine.id,
+                                                    pageIndex = selectedLine.pageIndex,
+                                                    originalText = selectedLine.text,
+                                                    newText = draftText,
+                                                    box = selectedLine.box,
+                                                    bgColorArgb = draftBgColor,
+                                                    textColorArgb = draftTextColor,
+                                                    fontSizeScale = draftFontScale,
+                                                    fontFamily = draftFontFamily,
+                                                    sourceFontName = if (draftFontFamily == PdfFontFamily.SOURCE) selectedLine.rawFontName else null,
+                                                    fallbackFontFamily = if (draftFontFamily == PdfFontFamily.SOURCE) selectedLine.fontFamily else draftFontFamily,
+                                                    isBold = draftBold,
+                                                    isItalic = draftItalic
+                                                )
+                                            )
+                                            opt.copy(textEdits = updatedEdits, selectedTextLineId = null)
+                                        }
+                                        onDismiss()
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) {
+                                    Text("Terapkan")
+                                }
+                            }
+                        } else {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "Ketuk kotak teks pada halaman untuk mengedit (${currentPageLines.size} terdeteksi).",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(
+                                    onClick = {
+                                        onUpdateOptions { opt ->
+                                            opt.copy(ocrLinesByPage = opt.ocrLinesByPage - opt.targetPageIndex)
+                                        }
+                                        onDismiss()
+                                    }
+                                ) {
+                                    Text("Pindai Ulang")
+                                }
+                            }
+                        }
+
+                        if (options.textEdits.isNotEmpty()) {
+                            HorizontalDivider()
+                            Text(
+                                text = "Perubahan (${options.textEdits.size})",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            options.textEdits.values.forEach { edit ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = Color(0xFFF59E0B).copy(alpha = 0.14f),
+                                    border = BorderStroke(1.dp, Color(0xFFD97706).copy(alpha = 0.5f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable {
+                                            onUpdateOptions {
+                                                it.copy(
+                                                    targetPageIndex = edit.pageIndex,
+                                                    selectedTextLineId = edit.id
+                                                )
+                                            }
+                                        }
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                        Text(
+                                            text = "Hal. ${edit.pageIndex + 1}: ${edit.originalText}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = edit.newText.ifBlank { "(dihapus)" },
+                                            style = MaterialTheme.typography.bodySmall,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalDivider()
+                        Text(
+                            text = "Cari & Ganti Global (opsional)",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         OutlinedTextField(
                             value = options.findText,
                             onValueChange = { f -> onUpdateOptions { it.copy(findText = f) } },

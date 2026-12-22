@@ -97,7 +97,7 @@
     <string name="tool_create_form">Create Form</string>
     <string name="tool_create_form_desc">Add interactive text fields to PDF</string>
     <string name="tool_edit_text">Edit Text</string>
-    <string name="tool_edit_text_desc">Find and replace text inside PDF</string>
+    <string name="tool_edit_text_desc">Scan page text with OCR and tap to edit</string>
     <string name="tool_edit_metadata">Metadata</string>
     <string name="tool_edit_metadata_desc">Edit or strip PDF metadata fields</string>
 

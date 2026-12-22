@@ -205,11 +205,19 @@ class ToolProcessor(
             ToolId.EDIT_TEXT -> {
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("edited_text", ".pdf")
-                val matches = withContext(Dispatchers.IO) {
-                    editForm.editTextFindReplace(input, options.findText, options.replaceText, tmp)
+                if (options.textEdits.isNotEmpty()) {
+                    val count = withContext(Dispatchers.IO) {
+                        editForm.applyTextEdits(input, options.textEdits.values.toList(), tmp)
+                    }
+                    val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_edited.pdf", "application/pdf")
+                    ProcessOutcome(saved, saved.name, "Edited $count text line(s)")
+                } else {
+                    val matches = withContext(Dispatchers.IO) {
+                        editForm.editTextFindReplace(input, options.findText, options.replaceText, tmp)
+                    }
+                    val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_edited.pdf", "application/pdf")
+                    ProcessOutcome(saved, saved.name, "Replaced $matches occurrence(s)")
                 }
-                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_edited.pdf", "application/pdf")
-                ProcessOutcome(saved, saved.name, "Replaced $matches occurrence(s)")
             }
 
             ToolId.EDIT_METADATA -> {
