@@ -147,8 +147,10 @@ class WorkspaceViewModel(
             if (toolId == ToolId.FILL_FORM) {
                 val firstFile = docs.firstOrNull()?.cachedFile
                 if (firstFile != null) {
-                    val existing = runCatching { toolProcessor.editForm.readFormFields(firstFile) }
-                        .getOrDefault(emptyMap())
+                    val existing = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { toolProcessor.editForm.readFormFields(firstFile) }
+                            .getOrDefault(emptyMap())
+                    }
                     if (existing.isNotEmpty()) {
                         _options.value = _options.value.copy(formFieldValues = existing)
                     }

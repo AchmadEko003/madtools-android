@@ -565,9 +565,15 @@ class PdfEditFormEngine {
     fun readFormFields(inputFile: File): Map<String, String> {
         PDDocument.load(inputFile).use { doc ->
             val acroForm = doc.documentCatalog.acroForm ?: return emptyMap()
-            return acroForm.fields.associate { field ->
-                field.fullyQualifiedName to (field.valueAsString ?: "")
+            val fields = linkedMapOf<String, String>()
+            for (field in acroForm.fieldTree) {
+                if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDNonTerminalField) continue
+                if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDPushButton) continue
+                if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDSignatureField) continue
+                val name = field.fullyQualifiedName ?: continue
+                fields[name] = runCatching { field.valueAsString.orEmpty() }.getOrDefault("")
             }
+            return fields
         }
     }
 
@@ -580,12 +586,33 @@ class PdfEditFormEngine {
         PDDocument.load(inputFile).use { doc ->
             val acroForm = doc.documentCatalog.acroForm
             if (acroForm != null) {
+                // Ensure /Helv exists and viewers regenerate appearances for filled values
+                val dr = acroForm.defaultResources ?: com.tom_roush.pdfbox.pdmodel.PDResources().also {
+                    acroForm.defaultResources = it
+                }
+                val helvName = COSName.getPDFName("Helv")
+                if (runCatching { dr.getFont(helvName) }.getOrNull() == null) {
+                    dr.put(helvName, PDType1Font.HELVETICA)
+                }
+                acroForm.needAppearances = true
+
                 for ((name, value) in fieldValues) {
-                    val field = acroForm.getField(name)
-                    if (field != null) {
-                        field.setValue(value)
-                        updated++
-                    }
+                    val field = acroForm.getField(name) ?: continue
+                    if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDNonTerminalField) continue
+                    if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDPushButton) continue
+                    if (field is com.tom_roush.pdfbox.pdmodel.interactive.form.PDSignatureField) continue
+                    if (field.isReadOnly) continue
+                    val ok = runCatching {
+                        when (field) {
+                            is com.tom_roush.pdfbox.pdmodel.interactive.form.PDCheckBox -> {
+                                val checked = value.trim().lowercase() in setOf("true", "yes", "1", "on", "x")
+                                if (checked) field.check() else field.unCheck()
+                            }
+                            else -> field.setValue(value)
+                        }
+                        true
+                    }.getOrDefault(false)
+                    if (ok) updated++
                 }
             }
             doc.save(outputFile)

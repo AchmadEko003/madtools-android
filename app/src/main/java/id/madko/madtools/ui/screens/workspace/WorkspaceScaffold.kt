@@ -272,7 +272,10 @@ fun WorkspaceScreen(
                                 Button(
                                     onClick = { viewModel.processNow() },
                                     shape = CircleShape,
-                                    elevation = ButtonDefaults.buttonElevation(defaultElevation = 6.dp),
+                                    elevation = ButtonDefaults.buttonElevation(
+                                        defaultElevation = 0.dp,
+                                        pressedElevation = 0.dp
+                                    ),
                                     modifier = Modifier.height(50.dp)
                                 ) {
                                     Text(
@@ -411,7 +414,10 @@ fun WorkspaceScreen(
                                             containerColor = MaterialTheme.colorScheme.surface,
                                             contentColor = MaterialTheme.colorScheme.primary
                                         ),
-                                        elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp),
+                                        elevation = ButtonDefaults.buttonElevation(
+                                            defaultElevation = 0.dp,
+                                            pressedElevation = 0.dp
+                                        ),
                                         modifier = Modifier.height(50.dp)
                                     ) {
                                         Icon(
@@ -437,8 +443,8 @@ fun WorkspaceScreen(
                                     },
                                     shape = CircleShape,
                                     elevation = ButtonDefaults.buttonElevation(
-                                        defaultElevation = 6.dp,
-                                        pressedElevation = 8.dp
+                                        defaultElevation = 0.dp,
+                                        pressedElevation = 0.dp
                                     ),
                                     modifier = Modifier.height(50.dp)
                                 ) {

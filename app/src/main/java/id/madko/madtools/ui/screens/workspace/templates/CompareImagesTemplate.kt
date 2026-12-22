@@ -187,34 +187,48 @@ fun CompareImagesTemplate(
             if (toolId in listOf(ToolId.PDF_TO_IMAGES, ToolId.EXTRACT_IMAGES)) {
                 val pdfDoc = files.firstOrNull()
                 if (pdfDoc != null) {
+                    val maxPages = pdfDoc.pageCount.coerceAtLeast(1)
+                    // Stacked page preview card (70% height, matching REPLACE_IMAGE)
                     Card(
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(18.dp),
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth(0.70f)
+                            .align(Alignment.CenterHorizontally)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically
+                        PdfPageThumbnail(
+                            pdfFile = pdfDoc.cachedFile,
+                            pageIndex = 0,
+                            previewRepository = previewRepository,
+                            targetWidthPx = 720,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+
+                    // Compact information card below the preview
+                    Card(
+                        shape = RoundedCornerShape(14.dp),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 14.dp, vertical = 10.dp)
                         ) {
-                            PdfPageThumbnail(
-                                pdfFile = pdfDoc.cachedFile,
-                                pageIndex = 0,
-                                previewRepository = previewRepository,
-                                modifier = Modifier.width(104.dp)
+                            Text(
+                                text = pdfDoc.name,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = pdfDoc.name,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = "${FileRepository.formatFileSize(pdfDoc.sizeBytes)} • ${pdfDoc.pageCount} halaman",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
+                            Text(
+                                text = "Hal. 1/$maxPages • ${FileRepository.formatFileSize(pdfDoc.sizeBytes)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
                     }
                 }
