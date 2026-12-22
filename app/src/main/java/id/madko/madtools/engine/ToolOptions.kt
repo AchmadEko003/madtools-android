@@ -86,6 +86,11 @@ data class TextLineEdit(
     val isItalic: Boolean = false
 )
 
+data class ImageReplacementKey(
+    val pageIndex: Int,
+    val imageIndex: Int
+)
+
 data class ToolOptions(
     // Page Grid (Organize)
     val selectedPageIndices: List<Int> = emptyList(),
@@ -137,6 +142,7 @@ data class ToolOptions(
     // Images
     val imageExportFormat: ImageExportFormat = ImageExportFormat.PNG,
     val replaceImageIndex: Int = 0,
+    val imageReplacements: Map<ImageReplacementKey, String> = emptyMap(),
 
     // Web -> PDF
     val htmlContent: String = "",

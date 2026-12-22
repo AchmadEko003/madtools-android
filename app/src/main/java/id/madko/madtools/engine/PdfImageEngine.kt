@@ -113,10 +113,93 @@ class PdfImageEngine {
         return extracted
     }
 
+    data class EmbeddedPdfImage(
+        val index: Int,
+        val name: String,
+        val width: Int,
+        val height: Int,
+        val thumbnail: Bitmap?
+    )
+
+    fun listPageImages(
+        pdfFile: File,
+        pageIndex: Int,
+        thumbMaxPx: Int = 240
+    ): List<EmbeddedPdfImage> {
+        val result = mutableListOf<EmbeddedPdfImage>()
+        PDDocument.load(pdfFile).use { doc ->
+            if (pageIndex !in 0 until doc.numberOfPages) return emptyList()
+            val page = doc.getPage(pageIndex)
+            val resources = page.resources ?: return emptyList()
+            var idx = 0
+            for (name in resources.xObjectNames) {
+                val xObj = runCatching { resources.getXObject(name) }.getOrNull()
+                if (xObj is PDImageXObject) {
+                    val thumb = runCatching {
+                        val bmp = xObj.image ?: return@runCatching null
+                        val scale = thumbMaxPx.toFloat() / max(bmp.width, bmp.height).coerceAtLeast(1).toFloat()
+                        if (scale < 1f) {
+                            val tw = (bmp.width * scale).toInt().coerceAtLeast(1)
+                            val th = (bmp.height * scale).toInt().coerceAtLeast(1)
+                            Bitmap.createScaledBitmap(bmp, tw, th, true)
+                        } else {
+                            bmp
+                        }
+                    }.getOrNull()
+                    result.add(
+                        EmbeddedPdfImage(
+                            index = idx++,
+                            name = name.name,
+                            width = xObj.width,
+                            height = xObj.height,
+                            thumbnail = thumb
+                        )
+                    )
+                }
+            }
+        }
+        return result
+    }
+
+    fun replaceImages(
+        pdfFile: File,
+        replacements: Map<ImageReplacementKey, File>,
+        outputFile: File
+    ): Int {
+        if (replacements.isEmpty()) {
+            pdfFile.copyTo(outputFile, overwrite = true)
+            return 0
+        }
+        var replacedCount = 0
+        val byPage = replacements.entries.groupBy { it.key.pageIndex }
+        PDDocument.load(pdfFile).use { doc ->
+            for ((pageIndex, entries) in byPage) {
+                if (pageIndex !in 0 until doc.numberOfPages) continue
+                val page = doc.getPage(pageIndex)
+                val resources = page.resources ?: continue
+                val imageNames = resources.xObjectNames.filter { name ->
+                    runCatching { resources.getXObject(name) is PDImageXObject }.getOrDefault(false)
+                }
+                if (imageNames.isEmpty()) continue
+                for ((key, imgFile) in entries) {
+                    if (key.imageIndex !in imageNames.indices) continue
+                    val bmp = decodeSampledBitmap(imgFile, 2000) ?: continue
+                    val newPdImage = LosslessFactory.createFromImage(doc, bmp)
+                    resources.put(imageNames[key.imageIndex], newPdImage)
+                    bmp.recycle()
+                    replacedCount++
+                }
+            }
+            doc.save(outputFile)
+        }
+        return replacedCount
+    }
+
     fun replaceImage(
         pdfFile: File,
         replacementImageFile: File,
         targetPageIndex: Int,
+        targetImageIndex: Int = 0,
         outputFile: File
     ): Boolean {
         val replacementBmp = decodeSampledBitmap(replacementImageFile, 2000)
@@ -130,13 +213,13 @@ class PdfImageEngine {
             val newPdImage = LosslessFactory.createFromImage(doc, replacementBmp)
 
             if (resources != null) {
-                for (name in resources.xObjectNames) {
-                    val xObj = runCatching { resources.getXObject(name) }.getOrNull()
-                    if (xObj is PDImageXObject) {
-                        resources.put(name, newPdImage)
-                        replaced = true
-                        break
-                    }
+                val imageNames = resources.xObjectNames.filter { name ->
+                    runCatching { resources.getXObject(name) is PDImageXObject }.getOrDefault(false)
+                }
+                if (imageNames.isNotEmpty()) {
+                    val targetName = imageNames[targetImageIndex.coerceIn(0, imageNames.lastIndex)]
+                    resources.put(targetName, newPdImage)
+                    replaced = true
                 }
             }
 

@@ -374,15 +374,17 @@ fun WorkspaceScreen(
                             val showFloatingPageBar = tool.template in listOf(
                                 WorkspaceTemplate.INTERACTIVE_CANVAS,
                                 WorkspaceTemplate.LAYOUT_SETTINGS
-                            ) || toolId in listOf(ToolId.EDIT_TEXT, ToolId.COMPARE_PDF)
+                            ) || toolId in listOf(ToolId.EDIT_TEXT, ToolId.COMPARE_PDF, ToolId.REPLACE_IMAGE)
                             if (showFloatingPageBar) {
-                                val pageBarCount = if (toolId == ToolId.COMPARE_PDF) {
-                                    maxOf(
+                                val pageBarCount = when (toolId) {
+                                    ToolId.COMPARE_PDF -> maxOf(
                                         s.files.getOrNull(0)?.pageCount ?: 1,
                                         s.files.getOrNull(1)?.pageCount ?: 1
                                     ).coerceAtLeast(1)
-                                } else {
-                                    (s.files.firstOrNull()?.pageCount ?: 1).coerceAtLeast(1)
+                                    ToolId.REPLACE_IMAGE -> (s.files.firstOrNull {
+                                        it.cachedFile.extension.equals("pdf", true)
+                                    }?.pageCount ?: 1).coerceAtLeast(1)
+                                    else -> (s.files.firstOrNull()?.pageCount ?: 1).coerceAtLeast(1)
                                 }
                                 PdfPageBar(
                                     currentPageIndex = options.targetPageIndex,

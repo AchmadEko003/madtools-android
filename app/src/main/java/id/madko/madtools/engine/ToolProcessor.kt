@@ -345,14 +345,34 @@ class ToolProcessor(
 
             ToolId.REPLACE_IMAGE -> {
                 val pdfFile = files.firstOrNull { it.extension.equals("pdf", true) } ?: files.first()
-                val imgFile = files.firstOrNull { !it.extension.equals("pdf", true) }
-                    ?: throw IllegalArgumentException("Please select both a PDF and a replacement image")
                 val tmp = fileRepository.createTempFile("replaced_img", ".pdf")
-                withContext(Dispatchers.IO) {
-                    imageEngine.replaceImage(pdfFile, imgFile, options.targetPageIndex, tmp)
+                if (options.imageReplacements.isNotEmpty()) {
+                    val resolved = options.imageReplacements.mapValues { File(it.value) }
+                        .filterValues { it.exists() }
+                    val count = withContext(Dispatchers.IO) {
+                        imageEngine.replaceImages(pdfFile, resolved, tmp)
+                    }
+                    val saved = fileRepository.saveToDocumentsMadTools(tmp, "${pdfFile.nameWithoutExtension}_img.pdf", "application/pdf")
+                    ProcessOutcome(saved, saved.name, "Replaced $count image(s)")
+                } else {
+                    val imgFile = files.firstOrNull { !it.extension.equals("pdf", true) }
+                        ?: throw IllegalArgumentException("Please pick a replacement image for at least one PDF image")
+                    withContext(Dispatchers.IO) {
+                        imageEngine.replaceImage(
+                            pdfFile = pdfFile,
+                            replacementImageFile = imgFile,
+                            targetPageIndex = options.targetPageIndex,
+                            targetImageIndex = options.replaceImageIndex,
+                            outputFile = tmp
+                        )
+                    }
+                    val saved = fileRepository.saveToDocumentsMadTools(tmp, "${pdfFile.nameWithoutExtension}_img.pdf", "application/pdf")
+                    ProcessOutcome(
+                        saved,
+                        saved.name,
+                        "Replaced image #${options.replaceImageIndex + 1} on page ${options.targetPageIndex + 1}"
+                    )
                 }
-                val saved = fileRepository.saveToDocumentsMadTools(tmp, "${pdfFile.nameWithoutExtension}_img.pdf", "application/pdf")
-                ProcessOutcome(saved, saved.name, "Replaced image on page ${options.targetPageIndex + 1}")
             }
 
             // 5. Keamanan & Kompresi (5)
