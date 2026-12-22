@@ -100,7 +100,7 @@ fun FloatingDock(
             shape = CircleShape,
             color = MaterialTheme.colorScheme.surface,
             tonalElevation = 0.dp,
-            shadowElevation = 6.dp,
+            shadowElevation = 0.dp,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             modifier = Modifier.wrapContentWidth()
         ) {

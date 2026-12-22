@@ -77,7 +77,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
-import id.madko.madtools.engine.RedactStyle
 import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
@@ -198,7 +197,7 @@ fun InteractiveCanvasTemplate(
                                     text = options.watermarkText.ifBlank { "CONFIDENTIAL" },
                                     style = MaterialTheme.typography.headlineMedium,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.Gray.copy(alpha = options.watermarkOpacity),
+                                    color = Color(options.watermarkColorArgb).copy(alpha = options.watermarkOpacity),
                                     modifier = Modifier.graphicsLayer {
                                         rotationZ = options.watermarkRotation
                                         scaleX = options.watermarkScale
@@ -301,18 +300,18 @@ fun InteractiveCanvasTemplate(
                                     .clip(RoundedCornerShape(4.dp))
                                     .background(
                                         when (toolId) {
-                                            ToolId.REDACT_PDF -> if (options.redactStyle == RedactStyle.BLANK) {
-                                                Color.White.copy(alpha = 0.88f)
-                                            } else {
-                                                Color.Black.copy(alpha = 0.88f)
-                                            }
+                                            ToolId.REDACT_PDF -> MaterialTheme.colorScheme.error.copy(alpha = 0.20f)
                                             ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
                                             ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
                                             else -> Color.Transparent
                                         }
                                     )
                                     .border(
-                                        BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
+                                        BorderStroke(
+                                            1.5.dp,
+                                            if (toolId == ToolId.REDACT_PDF) MaterialTheme.colorScheme.error
+                                            else MaterialTheme.colorScheme.primary
+                                        ),
                                         RoundedCornerShape(4.dp)
                                     )
                                     .pointerInput(canvasW, canvasH) {
@@ -345,7 +344,7 @@ fun InteractiveCanvasTemplate(
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (toolId == ToolId.REDACT_PDF) {
-                                            if (options.redactStyle == RedactStyle.BLANK) Color.Black else Color.White
+                                            MaterialTheme.colorScheme.error
                                         } else {
                                             MaterialTheme.colorScheme.primary
                                         }

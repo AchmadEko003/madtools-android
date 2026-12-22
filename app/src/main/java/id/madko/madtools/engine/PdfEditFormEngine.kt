@@ -1,7 +1,9 @@
 package id.madko.madtools.engine
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Paint
 import com.tom_roush.pdfbox.contentstream.operator.Operator
 import com.tom_roush.pdfbox.cos.COSArray
 import com.tom_roush.pdfbox.cos.COSFloat
@@ -16,14 +18,17 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.common.PDStream
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
+import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.pdmodel.graphics.image.LosslessFactory
+import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAnnotationWidget
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDAcroForm
 import com.tom_roush.pdfbox.pdmodel.interactive.form.PDTextField
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.util.Matrix
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.PI
 
@@ -91,6 +96,7 @@ class PdfEditFormEngine {
         mode: WatermarkMode,
         text: String,
         watermarkBitmap: Bitmap?,
+        colorArgb: Int = 0xFF787878.toInt(),
         opacity: Float,
         rotationDegrees: Float,
         scale: Float,
@@ -136,7 +142,10 @@ class PdfEditFormEngine {
                     } else {
                         val textW = font.getStringWidth(label) / 1000f * fontSize
                         val textH = fontSize * 0.72f
-                        cs.setNonStrokingColor(120, 120, 120)
+                        val r = (colorArgb shr 16) and 0xFF
+                        val g = (colorArgb shr 8) and 0xFF
+                        val b = colorArgb and 0xFF
+                        cs.setNonStrokingColor(r, g, b)
                         cs.beginText()
                         cs.setFont(font, fontSize)
                         val textMatrix = Matrix.getTranslateInstance(cx, cy).apply {
@@ -158,7 +167,6 @@ class PdfEditFormEngine {
         inputFile: File,
         pageIndex: Int,
         box: NormalizedBox,
-        style: RedactStyle = RedactStyle.BLACK,
         outputFile: File
     ) {
         PDDocument.load(inputFile).use { doc ->
@@ -172,7 +180,7 @@ class PdfEditFormEngine {
             val rectY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
             val redactRect = PDRectangle(rectX, rectY, rectW, rectH)
 
-            // 1. Permanently strip text operators overlapping the redacted region
+            // 1. Permanently strip text and image operators overlapping the redacted region
             stripTextInRect(doc, page, redactRect)
 
             // 2. Remove annotations (e.g., links/widgets) inside the redacted region
@@ -184,22 +192,6 @@ class PdfEditFormEngine {
                 page.annotations = kept
             }
 
-            // 3. Draw visual redaction fill (solid black or clean white blank)
-            PDPageContentStream(
-                doc,
-                page,
-                PDPageContentStream.AppendMode.APPEND,
-                true,
-                true
-            ).use { cs ->
-                if (style == RedactStyle.BLANK) {
-                    cs.setNonStrokingColor(255, 255, 255)
-                } else {
-                    cs.setNonStrokingColor(0, 0, 0)
-                }
-                cs.addRect(rectX, rectY, rectW, rectH)
-                cs.fill()
-            }
             doc.save(outputFile)
         }
     }
@@ -245,13 +237,71 @@ class PdfEditFormEngine {
         }
 
         fun overlapsRect(x: Float, y: Float, width: Float, height: Float): Boolean {
-            val xEnd = x + width.coerceAtLeast(4f)
+            val xEnd = x + width.coerceAtLeast(1f)
             val yMin = y - height * 0.25f
             val yMax = y + height * 0.85f
-            val horiz = xEnd >= redactRect.lowerLeftX && x <= redactRect.upperRightX
-            val vert = yMax >= redactRect.lowerLeftY && yMin <= redactRect.upperRightY
+            val horiz = xEnd > redactRect.lowerLeftX && x < redactRect.upperRightX
+            val vert = yMax > redactRect.lowerLeftY && yMin < redactRect.upperRightY
             return horiz && vert
         }
+
+        fun splitCosStringForRedaction(
+            cosStr: COSString,
+            baseX: Float,
+            baseY: Float,
+            scaleX: Float,
+            rawScaleX: Float,
+            glyphH: Float
+        ): Pair<COSArray, Boolean>? {
+            val font = currentFont ?: return null
+            if (font is PDType0Font) return null
+            val bytes = cosStr.bytes
+            if (bytes.isEmpty()) return null
+            val denom = (currentFontSize * scaleX).coerceAtLeast(0.01f)
+            val resultArr = COSArray()
+            val keptBuf = ByteArrayOutputStream()
+            var removedRunW = 0f
+            var anyRemoved = false
+            var anyKept = false
+            var cursorX = 0f
+
+            fun flushKept() {
+                if (keptBuf.size() > 0) {
+                    resultArr.add(COSString(keptBuf.toByteArray()))
+                    keptBuf.reset()
+                }
+            }
+
+            fun flushRemoved() {
+                if (removedRunW > 0f) {
+                    val kern = -(removedRunW / denom) * 1000f
+                    resultArr.add(COSFloat(kern))
+                    removedRunW = 0f
+                }
+            }
+
+            for (b in bytes) {
+                val w1000 = runCatching { font.getWidth(b.toInt() and 0xFF) }.getOrElse { 500f }
+                val w = (w1000 / 1000f) * currentFontSize * kotlin.math.abs(rawScaleX).coerceAtLeast(0.01f)
+                if (overlapsRect(baseX + cursorX, baseY, w, glyphH)) {
+                    flushKept()
+                    removedRunW += w
+                    anyRemoved = true
+                } else {
+                    flushRemoved()
+                    keptBuf.write(b.toInt() and 0xFF)
+                    anyKept = true
+                }
+                cursorX += w
+            }
+            flushKept()
+            flushRemoved()
+
+            if (!anyRemoved) return null
+            return resultArr to anyKept
+        }
+
+        var redactedImgCounter = 0
 
         for (token in tokens) {
             if (token !is Operator) {
@@ -339,13 +389,22 @@ class PdfEditFormEngine {
                     val render = textMatrix.multiply(ctm)
                     val x = render.translateX
                     val y = render.translateY
+                    val scaleX = kotlin.math.abs(render.scalingFactorX).coerceAtLeast(0.01f)
                     val glyphH = kotlin.math.abs(currentFontSize * render.scalingFactorY).coerceAtLeast(8f)
                     val strW = if (cosStr != null) estimateWidth(cosStr, render.scalingFactorX) else 0f
                     if (cosStr != null && overlapsRect(x, y, strW, glyphH)) {
                         if (token.name == "'" || token.name == "\"") {
                             outTokens.add(Operator.getOperator("T*"))
                         }
-                        // Skip the text string & operator to permanently remove it
+                        val split = splitCosStringForRedaction(cosStr, x, y, scaleX, render.scalingFactorX, glyphH)
+                        if (split != null) {
+                            val (newArr, anyKept) = split
+                            if (anyKept) {
+                                outTokens.add(newArr)
+                                outTokens.add(Operator.getOperator("TJ"))
+                            }
+                        }
+                        // else: whole string removed (e.g. CID font or all chars inside box)
                     } else {
                         outTokens.addAll(operands)
                         outTokens.add(token)
@@ -379,8 +438,22 @@ class PdfEditFormEngine {
                                 is COSString -> {
                                     val w = estimateWidth(el, render.scalingFactorX)
                                     if (overlapsRect(baseX + cursorX, baseY, w, glyphH)) {
-                                        val kern = -(w / (currentFontSize * scaleX).coerceAtLeast(0.01f)) * 1000f
-                                        if (kern != 0f) newArr.add(COSFloat(kern))
+                                        val split = splitCosStringForRedaction(
+                                            el,
+                                            baseX + cursorX,
+                                            baseY,
+                                            scaleX,
+                                            render.scalingFactorX,
+                                            glyphH
+                                        )
+                                        if (split != null) {
+                                            val (parts, anyKept) = split
+                                            for (part in parts) newArr.add(part)
+                                            if (anyKept) hasRemainingText = true
+                                        } else {
+                                            val kern = -(w / (currentFontSize * scaleX).coerceAtLeast(0.01f)) * 1000f
+                                            if (kern != 0f) newArr.add(COSFloat(kern))
+                                        }
                                     } else {
                                         newArr.add(el)
                                         hasRemainingText = true
@@ -401,6 +474,77 @@ class PdfEditFormEngine {
                                 0f
                             ).multiply(textMatrix)
                         }
+                    }
+                }
+                "Do" -> {
+                    val name = operands.lastOrNull() as? COSName
+                    val xObj = if (name != null) runCatching { page.resources?.getXObject(name) }.getOrNull() else null
+                    if (xObj is PDImageXObject) {
+                        val p0 = ctm.transformPoint(0f, 0f)
+                        val p1 = ctm.transformPoint(1f, 0f)
+                        val p2 = ctm.transformPoint(0f, 1f)
+                        val p3 = ctm.transformPoint(1f, 1f)
+                        val minX = minOf(p0.x, p1.x, p2.x, p3.x)
+                        val maxX = maxOf(p0.x, p1.x, p2.x, p3.x)
+                        val minY = minOf(p0.y, p1.y, p2.y, p3.y)
+                        val maxY = maxOf(p0.y, p1.y, p2.y, p3.y)
+                        val imgW = (maxX - minX).coerceAtLeast(0.01f)
+                        val imgH = (maxY - minY).coerceAtLeast(0.01f)
+                        val imgRect = PDRectangle(minX, minY, imgW, imgH)
+                        val fullyContained = imgRect.lowerLeftX >= redactRect.lowerLeftX - 1f &&
+                            imgRect.upperRightX <= redactRect.upperRightX + 1f &&
+                            imgRect.lowerLeftY >= redactRect.lowerLeftY - 1f &&
+                            imgRect.upperRightY <= redactRect.upperRightY + 1f
+                        if (fullyContained) {
+                            // Image is completely inside the redaction box: remove it entirely
+                        } else if (rectsOverlap(imgRect, redactRect)) {
+                            // Image only partially overlaps (e.g. full-page scanned image):
+                            // permanently overwrite only the pixels inside the redaction box with white
+                            val replacedName = runCatching {
+                                val src = xObj.image ?: return@runCatching null
+                                val mutable = src.copy(Bitmap.Config.ARGB_8888, true)
+                                val leftPx = (((redactRect.lowerLeftX - minX) / imgW) * mutable.width)
+                                    .toInt().coerceIn(0, mutable.width)
+                                val rightPx = (((redactRect.upperRightX - minX) / imgW) * mutable.width)
+                                    .toInt().coerceIn(0, mutable.width)
+                                val topPx = (((maxY - redactRect.upperRightY) / imgH) * mutable.height)
+                                    .toInt().coerceIn(0, mutable.height)
+                                val bottomPx = (((maxY - redactRect.lowerLeftY) / imgH) * mutable.height)
+                                    .toInt().coerceIn(0, mutable.height)
+                                if (rightPx > leftPx && bottomPx > topPx) {
+                                    val canvas = Canvas(mutable)
+                                    val erasePaint = Paint().apply {
+                                        color = Color.WHITE
+                                        style = Paint.Style.FILL
+                                    }
+                                    canvas.drawRect(
+                                        leftPx.toFloat(),
+                                        topPx.toFloat(),
+                                        rightPx.toFloat(),
+                                        bottomPx.toFloat(),
+                                        erasePaint
+                                    )
+                                }
+                                val newImg = LosslessFactory.createFromImage(doc, mutable)
+                                mutable.recycle()
+                                val newName = COSName.getPDFName("RedactedImg${redactedImgCounter++}")
+                                page.resources.put(newName, newImg)
+                                newName
+                            }.getOrNull()
+                            if (replacedName != null) {
+                                outTokens.add(replacedName)
+                                outTokens.add(token)
+                            } else {
+                                outTokens.addAll(operands)
+                                outTokens.add(token)
+                            }
+                        } else {
+                            outTokens.addAll(operands)
+                            outTokens.add(token)
+                        }
+                    } else {
+                        outTokens.addAll(operands)
+                        outTokens.add(token)
                     }
                 }
                 else -> {

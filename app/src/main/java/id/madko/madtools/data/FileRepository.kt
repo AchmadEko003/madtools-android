@@ -114,7 +114,8 @@ class FileRepository(private val context: Context) {
             val resolver = context.contentResolver
             val displayName = sanitizeFileName(queryDisplayName(uri) ?: "document_${System.currentTimeMillis()}")
             val mimeType = resolver.getType(uri) ?: guessMimeType(displayName)
-            val destFile = File(workCacheDir, "${System.currentTimeMillis()}_$displayName")
+            val cacheName = sanitizeFileName(displayName, maxLength = 100)
+            val destFile = File(workCacheDir, "${System.currentTimeMillis()}_$cacheName")
 
             resolver.openInputStream(uri)?.use { input ->
                 FileOutputStream(destFile).use { output ->
@@ -141,7 +142,8 @@ class FileRepository(private val context: Context) {
     suspend fun importLocalFile(item: LocalFileItem): PickedDocument? = withContext(Dispatchers.IO) {
         val file = item.file
         if (file != null && file.exists()) {
-            val destFile = File(workCacheDir, "${System.currentTimeMillis()}_${sanitizeFileName(file.name)}")
+            val cacheName = sanitizeFileName(file.name, maxLength = 100)
+            val destFile = File(workCacheDir, "${System.currentTimeMillis()}_$cacheName")
             file.copyTo(destFile, overwrite = true)
             val pageCount = if (item.mimeType == "application/pdf" || file.name.endsWith(".pdf", true)) {
                 countPdfPages(destFile)
@@ -257,13 +259,16 @@ class FileRepository(private val context: Context) {
         File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOCUMENTS), "MadTools")
 
     private fun ensureUniqueName(name: String): String {
-        val publicFile = File(getPublicMadToolsDir(), name)
-        val fallbackFile = File(appFallbackOutputDir, name)
-        if (!publicFile.exists() && !fallbackFile.exists()) return name
-        val dot = name.lastIndexOf('.')
-        val base = if (dot > 0) name.substring(0, dot) else name
-        val ext = if (dot > 0) name.substring(dot) else ""
-        return "${base}_${System.currentTimeMillis() % 10000}$ext"
+        val capped = sanitizeFileName(name, maxLength = 140)
+        val publicFile = File(getPublicMadToolsDir(), capped)
+        val fallbackFile = File(appFallbackOutputDir, capped)
+        if (!publicFile.exists() && !fallbackFile.exists()) return capped
+        val dot = capped.lastIndexOf('.')
+        val base = if (dot > 0) capped.substring(0, dot) else capped
+        val ext = if (dot > 0) capped.substring(dot) else ""
+        val suffix = "_${System.currentTimeMillis() % 10000}"
+        val maxBase = (140 - suffix.length - ext.length).coerceAtLeast(1)
+        return "${base.take(maxBase)}$suffix$ext"
     }
 
     private fun queryDisplayName(uri: Uri): String? {
@@ -284,8 +289,18 @@ class FileRepository(private val context: Context) {
     )
 
     companion object {
-        fun sanitizeFileName(raw: String): String =
-            raw.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "document.pdf" }
+        fun sanitizeFileName(raw: String, maxLength: Int = 140): String {
+            val cleaned = raw.replace(Regex("[^a-zA-Z0-9._-]"), "_").ifBlank { "document.pdf" }
+            if (cleaned.length <= maxLength) return cleaned
+            val dot = cleaned.lastIndexOf('.')
+            return if (dot > 0 && dot < cleaned.length - 1) {
+                val ext = cleaned.substring(dot).take(16)
+                val maxBase = (maxLength - ext.length).coerceAtLeast(1)
+                cleaned.substring(0, dot).take(maxBase) + ext
+            } else {
+                cleaned.take(maxLength)
+            }
+        }
 
         fun guessMimeType(name: String): String = when (name.substringAfterLast('.', "").lowercase()) {
             "pdf" -> "application/pdf"

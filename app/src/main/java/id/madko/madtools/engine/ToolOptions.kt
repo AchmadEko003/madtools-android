@@ -36,11 +36,6 @@ enum class WatermarkMode {
     IMAGE
 }
 
-enum class RedactStyle {
-    BLACK,
-    BLANK
-}
-
 enum class SignPageScope {
     CURRENT_PAGE,
     SELECTED_PAGES,
@@ -74,10 +69,10 @@ data class ToolOptions(
     val watermarkMode: WatermarkMode = WatermarkMode.TEXT,
     val watermarkText: String = "CONFIDENTIAL",
     val watermarkBitmap: Bitmap? = null,
+    val watermarkColorArgb: Int = 0xFF787878.toInt(),
     val watermarkOpacity: Float = 0.28f,
     val watermarkRotation: Float = 315f,
     val watermarkScale: Float = 1.0f,
-    val redactStyle: RedactStyle = RedactStyle.BLACK,
     val formFieldName: String = "field_1",
     val formFieldValues: Map<String, String> = emptyMap(),
 

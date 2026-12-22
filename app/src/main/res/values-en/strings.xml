@@ -91,7 +91,7 @@
     <string name="tool_watermark_pdf">Watermark</string>
     <string name="tool_watermark_pdf_desc">Add diagonal watermark text</string>
     <string name="tool_redact_pdf">Redact PDF</string>
-    <string name="tool_redact_pdf_desc">Permanently black out sensitive areas</string>
+    <string name="tool_redact_pdf_desc">Permanently remove content in sensitive areas</string>
     <string name="tool_fill_form">Fill Form</string>
     <string name="tool_fill_form_desc">Fill AcroForm fields locally</string>
     <string name="tool_create_form">Create Form</string>

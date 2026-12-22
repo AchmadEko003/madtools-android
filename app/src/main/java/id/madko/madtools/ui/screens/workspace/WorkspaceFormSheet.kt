@@ -79,7 +79,6 @@ import id.madko.madtools.engine.ImageExportFormat
 import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PaperSize
-import id.madko.madtools.engine.RedactStyle
 import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
@@ -556,7 +555,7 @@ fun WorkspaceFormSheet(
                                     text = options.watermarkText.ifBlank { "CONFIDENTIAL" },
                                     style = MaterialTheme.typography.titleLarge,
                                     fontWeight = FontWeight.Bold,
-                                    color = Color.Gray.copy(alpha = options.watermarkOpacity),
+                                    color = Color(options.watermarkColorArgb).copy(alpha = options.watermarkOpacity),
                                     modifier = Modifier.graphicsLayer {
                                         rotationZ = options.watermarkRotation
                                         scaleX = options.watermarkScale
@@ -587,6 +586,46 @@ fun WorkspaceFormSheet(
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
+
+                            val watermarkColors = remember {
+                                listOf(
+                                    0xFF787878.toInt(), // Gray (default)
+                                    0xFF1A1A1A.toInt(), // Black
+                                    0xFFD32F2F.toInt(), // Red
+                                    0xFF1D9BF0.toInt(), // Blue
+                                    0xFF1E3A8A.toInt(), // Navy
+                                    0xFF2E7D32.toInt(), // Green
+                                    0xFFE65100.toInt()  // Orange
+                                )
+                            }
+                            Text(
+                                text = "Warna",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                watermarkColors.forEach { argb ->
+                                    val isSelected = options.watermarkColorArgb == argb
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .border(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                                                shape = CircleShape
+                                            )
+                                            .padding(3.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(argb))
+                                            .clickable {
+                                                onUpdateOptions { it.copy(watermarkColorArgb = argb) }
+                                            }
+                                    )
+                                }
+                            }
                         } else {
                             OutlinedButton(
                                 onClick = {
@@ -644,21 +683,12 @@ fun WorkspaceFormSheet(
                     }
 
                     ToolId.REDACT_PDF -> {
-                        Text("Tampilan Hasil Redaksi", style = MaterialTheme.typography.labelMedium)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(
-                                selected = options.redactStyle == RedactStyle.BLACK,
-                                onClick = { onUpdateOptions { it.copy(redactStyle = RedactStyle.BLACK) } },
-                                label = { Text("Kotak Hitam") }
-                            )
-                            FilterChip(
-                                selected = options.redactStyle == RedactStyle.BLANK,
-                                onClick = { onUpdateOptions { it.copy(redactStyle = RedactStyle.BLANK) } },
-                                label = { Text("Kosong Bersih") }
-                            )
-                        }
                         Text(
-                            text = "Teks dan tautan di dalam area kotak akan dihapus permanen dari PDF.",
+                            text = "Konten yang dihapus permanen",
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            text = "Teks, gambar, dan tautan di dalam area kotak akan dihapus permanen tanpa menyisakan kotak hitam atau putih.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -156,6 +156,7 @@ class ToolProcessor(
                         mode = options.watermarkMode,
                         text = options.watermarkText,
                         watermarkBitmap = options.watermarkBitmap,
+                        colorArgb = options.watermarkColorArgb,
                         opacity = options.watermarkOpacity,
                         rotationDegrees = options.watermarkRotation,
                         scale = options.watermarkScale,
@@ -174,7 +175,6 @@ class ToolProcessor(
                         inputFile = input,
                         pageIndex = options.targetPageIndex,
                         box = options.overlayBox,
-                        style = options.redactStyle,
                         outputFile = tmp
                     )
                 }

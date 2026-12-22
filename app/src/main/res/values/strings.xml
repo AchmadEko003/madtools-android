@@ -91,7 +91,7 @@
     <string name="tool_watermark_pdf">Watermark</string>
     <string name="tool_watermark_pdf_desc">Tambahkan teks watermark diagonal</string>
     <string name="tool_redact_pdf">Redaksi PDF</string>
-    <string name="tool_redact_pdf_desc">Tutup permanen area sensitif pada PDF</string>
+    <string name="tool_redact_pdf_desc">Hapus permanen konten pada area sensitif</string>
     <string name="tool_fill_form">Isi Formulir</string>
     <string name="tool_fill_form_desc">Isi kolom formulir AcroForm secara lokal</string>
     <string name="tool_create_form">Buat Formulir</string>
