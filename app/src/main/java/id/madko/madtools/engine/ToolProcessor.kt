@@ -196,7 +196,17 @@ class ToolProcessor(
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("form", ".pdf")
                 withContext(Dispatchers.IO) {
-                    editForm.createFormField(input, options.formFieldName, options.targetPageIndex, options.overlayBox, tmp)
+                    editForm.createFormField(
+                        inputFile = input,
+                        fieldName = options.formFieldName,
+                        pageIndex = options.targetPageIndex,
+                        box = options.overlayBox,
+                        defaultValue = options.formFieldDefaultValue,
+                        fontSizePt = options.formFieldFontSizePt,
+                        multiline = options.formFieldMultiline,
+                        required = options.formFieldRequired,
+                        outputFile = tmp
+                    )
                 }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_form.pdf", "application/pdf")
                 ProcessOutcome(saved, saved.name, "Added AcroForm field '${options.formFieldName}'")
@@ -385,7 +395,8 @@ class ToolProcessor(
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_compressed.pdf", "application/pdf")
                 val origStr = FileRepository.formatFileSize(orig)
                 val compStr = FileRepository.formatFileSize(comp)
-                ProcessOutcome(saved, saved.name, "$origStr -> $compStr")
+                val msg = if (comp < orig) "$origStr -> $compStr" else "Already optimal ($origStr)"
+                ProcessOutcome(saved, saved.name, msg)
             }
 
             ToolId.PROTECT_PDF -> {
@@ -407,9 +418,9 @@ class ToolProcessor(
             ToolId.REPAIR_PDF -> {
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("repaired", ".pdf")
-                val pages = withContext(Dispatchers.IO) { security.repairPdf(input, tmp) }
+                val result = withContext(Dispatchers.IO) { security.repairPdf(input, tmp) }
                 val saved = fileRepository.saveToDocumentsMadTools(tmp, "${baseName}_repaired.pdf", "application/pdf")
-                ProcessOutcome(saved, saved.name, "Rebuilt xref table ($pages pages recovered)")
+                ProcessOutcome(saved, saved.name, result.summary)
             }
 
             ToolId.COMPARE_PDF -> {

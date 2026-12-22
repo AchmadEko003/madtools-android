@@ -689,6 +689,44 @@ fun WorkspaceFormSheet(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedTextField(
+                            value = options.formFieldDefaultValue,
+                            onValueChange = { v -> onUpdateOptions { it.copy(formFieldDefaultValue = v) } },
+                            label = { Text("Nilai Default (opsional)") },
+                            singleLine = !options.formFieldMultiline,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text("Ukuran Font", style = MaterialTheme.typography.labelMedium)
+                            Text(
+                                text = if (options.formFieldFontSizePt == 0) "Otomatis (sesuai tinggi kotak)"
+                                else "${options.formFieldFontSizePt} pt",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Slider(
+                            value = options.formFieldFontSizePt.toFloat(),
+                            onValueChange = { v -> onUpdateOptions { it.copy(formFieldFontSizePt = v.roundToInt()) } },
+                            valueRange = 0f..36f
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = options.formFieldMultiline,
+                                onClick = { onUpdateOptions { it.copy(formFieldMultiline = !it.formFieldMultiline) } },
+                                label = { Text("Multiline") }
+                            )
+                            FilterChip(
+                                selected = options.formFieldRequired,
+                                onClick = { onUpdateOptions { it.copy(formFieldRequired = !it.formFieldRequired) } },
+                                label = { Text("Wajib diisi") }
+                            )
+                        }
                     }
 
                     ToolId.REDACT_PDF -> {

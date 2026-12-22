@@ -598,31 +598,75 @@ class PdfEditFormEngine {
         fieldName: String,
         pageIndex: Int,
         box: NormalizedBox,
+        defaultValue: String = "",
+        fontSizePt: Int = 0,
+        multiline: Boolean = false,
+        required: Boolean = false,
         outputFile: File
     ) {
         val cleanName = fieldName.ifBlank { "field_${System.currentTimeMillis() % 1000}" }
         PDDocument.load(inputFile).use { doc ->
             val catalog = doc.documentCatalog
             val acroForm = catalog.acroForm ?: PDAcroForm(doc).also { catalog.acroForm = it }
+
+            // Register /Helv in AcroForm defaultResources so PDF viewers render typed text at the right scale
+            val dr = acroForm.defaultResources ?: com.tom_roush.pdfbox.pdmodel.PDResources().also {
+                acroForm.defaultResources = it
+            }
+            val helvName = COSName.getPDFName("Helv")
+            if (runCatching { dr.getFont(helvName) }.getOrNull() == null) {
+                dr.put(helvName, PDType1Font.HELVETICA)
+            }
+            acroForm.needAppearances = true
+
             val idx = pageIndex.coerceIn(0, doc.numberOfPages - 1)
             val page = doc.getPage(idx)
             val mediaBox = page.mediaBox ?: PDRectangle.A4
 
-            val rectW = mediaBox.width * box.width.coerceIn(0.1f, 0.9f)
-            val rectH = mediaBox.height * box.height.coerceIn(0.04f, 0.25f)
+            val rectW = mediaBox.width * box.width.coerceIn(0.08f, 0.92f)
+            val rectH = mediaBox.height * box.height.coerceIn(0.025f, 0.45f)
             val rectX = mediaBox.lowerLeftX + mediaBox.width * box.left.coerceIn(0f, 1f)
             val rectY = mediaBox.lowerLeftY + mediaBox.height * (1f - box.top - box.height).coerceIn(0f, 1f)
 
+            val resolvedFontSize = if (fontSizePt > 0) {
+                fontSizePt.toFloat().coerceIn(6f, 48f)
+            } else if (multiline) {
+                12f
+            } else {
+                (rectH * 0.58f).coerceIn(10f, 36f)
+            }
+            val da = "/Helv ${resolvedFontSize.toInt()} Tf 0 g"
+            acroForm.defaultAppearance = da
+
             val textField = PDTextField(acroForm).apply {
                 partialName = cleanName
-                defaultAppearance = "/Helv 12 Tf 0 g"
+                defaultAppearance = da
+                isMultiline = multiline
+                isRequired = required
             }
             acroForm.fields.add(textField)
 
             val widget: PDAnnotationWidget = textField.widgets.first()
             widget.rectangle = PDRectangle(rectX, rectY, rectW, rectH)
             widget.page = page
+            // Subtle white background & clean primary border appearance characteristics
+            widget.appearanceCharacteristics = com.tom_roush.pdfbox.pdmodel.interactive.annotation.PDAppearanceCharacteristicsDictionary(
+                com.tom_roush.pdfbox.cos.COSDictionary()
+            ).apply {
+                background = com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor(
+                    floatArrayOf(1f, 1f, 1f),
+                    com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB.INSTANCE
+                )
+                borderColour = com.tom_roush.pdfbox.pdmodel.graphics.color.PDColor(
+                    floatArrayOf(0.11f, 0.61f, 0.94f),
+                    com.tom_roush.pdfbox.pdmodel.graphics.color.PDDeviceRGB.INSTANCE
+                )
+            }
             page.annotations.add(widget)
+
+            if (defaultValue.isNotBlank()) {
+                runCatching { textField.value = defaultValue }
+            }
 
             doc.save(outputFile)
         }

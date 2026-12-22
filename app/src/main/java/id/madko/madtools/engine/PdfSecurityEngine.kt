@@ -1,17 +1,28 @@
 package id.madko.madtools.engine
 
 import android.graphics.Bitmap
+import com.tom_roush.pdfbox.cos.COSName
+import com.tom_roush.pdfbox.cos.COSStream
+import com.tom_roush.pdfbox.io.MemoryUsageSetting
 import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDResources
 import com.tom_roush.pdfbox.pdmodel.encryption.AccessPermission
 import com.tom_roush.pdfbox.pdmodel.encryption.StandardProtectionPolicy
+import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 class PdfSecurityEngine {
+
+    data class RepairResult(
+        val pagesRecovered: Int,
+        val summary: String
+    )
 
     fun compressPdf(
         inputFile: File,
@@ -19,30 +30,95 @@ class PdfSecurityEngine {
         outputFile: File
     ): Pair<Long, Long> {
         val originalSize = inputFile.length()
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
             val maxDim = when (preset) {
                 CompressPreset.LIGHT -> 900
                 CompressPreset.BALANCED -> 1400
                 CompressPreset.PRINT_HD -> 2200
             }
             val quality = preset.jpegQuality / 100f
+            val qualityInt = preset.jpegQuality.coerceIn(20, 95)
 
-            for (i in 0 until doc.numberOfPages) {
-                val page = doc.getPage(i)
-                val resources = page.resources ?: continue
-                for (name in resources.xObjectNames) {
-                    val xObj = runCatching { resources.getXObject(name) }.getOrNull()
-                    if (xObj is PDImageXObject) {
-                        val bmp = runCatching { xObj.image }.getOrNull() ?: continue
-                        val scaled = downscaleIfNeeded(bmp, maxDim)
-                        val compressed = JPEGFactory.createFromImage(doc, scaled, quality)
-                        resources.put(name, compressed)
-                        if (scaled !== bmp) scaled.recycle()
-                        bmp.recycle()
+            // Deduplicate shared XObjects across pages & nested forms
+            val imageCache = HashMap<COSStream, PDImageXObject?>()
+            val visitedForms = HashSet<COSStream>()
+
+            fun compressResources(resources: PDResources?) {
+                if (resources == null) return
+                val names = runCatching { resources.xObjectNames.toList() }.getOrDefault(emptyList())
+                for (name in names) {
+                    val xObj = runCatching { resources.getXObject(name) }.getOrNull() ?: continue
+                    when (xObj) {
+                        is PDFormXObject -> {
+                            val key = xObj.cosObject
+                            if (visitedForms.add(key)) {
+                                compressResources(xObj.resources)
+                            }
+                        }
+                        is PDImageXObject -> {
+                            val key = xObj.cosObject
+                            if (imageCache.containsKey(key)) {
+                                imageCache[key]?.let { reused -> resources.put(name, reused) }
+                                continue
+                            }
+
+                            // Preserve transparency/alpha masks so logos/stamps never turn black
+                            val hasMask = runCatching {
+                                xObj.softMask != null || xObj.cosObject.containsKey(COSName.MASK)
+                            }.getOrDefault(false)
+                            if (hasMask) {
+                                imageCache[key] = null
+                                continue
+                            }
+
+                            val origStreamLen = runCatching {
+                                xObj.cosObject.length
+                            }.getOrDefault(0L)
+
+                            val bmp = runCatching { xObj.image }.getOrNull()
+                            if (bmp == null || bmp.isRecycled) {
+                                imageCache[key] = null
+                                continue
+                            }
+                            if (bmp.hasAlpha()) {
+                                imageCache[key] = null
+                                continue
+                            }
+
+                            val scaled = downscaleIfNeeded(bmp, maxDim)
+                            val jpegBytes = ByteArrayOutputStream().use { baos ->
+                                scaled.compress(Bitmap.CompressFormat.JPEG, qualityInt, baos)
+                                baos.toByteArray()
+                            }
+
+                            val isSmaller = origStreamLen <= 0L || jpegBytes.size.toLong() < origStreamLen
+                            val replacement = if (isSmaller) {
+                                runCatching {
+                                    JPEGFactory.createFromImage(doc, scaled, quality)
+                                }.getOrNull()
+                            } else {
+                                null
+                            }
+
+                            if (scaled !== bmp) scaled.recycle()
+                            imageCache[key] = replacement
+                            if (replacement != null) {
+                                resources.put(name, replacement)
+                            }
+                        }
                     }
                 }
             }
+
+            for (i in 0 until doc.numberOfPages) {
+                compressResources(doc.getPage(i).resources)
+            }
             doc.save(outputFile)
+        }
+
+        // Never return a file larger than the original
+        if (outputFile.length() >= originalSize && originalSize > 0L) {
+            inputFile.copyTo(outputFile, overwrite = true)
         }
         return originalSize to outputFile.length()
     }
@@ -67,12 +143,86 @@ class PdfSecurityEngine {
         }
     }
 
-    fun repairPdf(inputFile: File, outputFile: File): Int {
-        PDDocument.load(inputFile).use { doc ->
-            val pages = doc.numberOfPages
-            doc.save(outputFile)
-            return pages
+    fun repairPdf(inputFile: File, outputFile: File): RepairResult {
+        // 1. Standard lenient reload & xref rebuild
+        val directResult = runCatching {
+            PDDocument.load(inputFile, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+                val pages = doc.numberOfPages
+                doc.save(outputFile)
+                RepairResult(pages, "Rebuilt xref table ($pages pages)")
+            }
+        }.getOrNull()
+        if (directResult != null) return directResult
+
+        // 2. Patch leading garbage before %PDF- and/or missing %%EOF marker, then reload
+        val patchedTemp = File.createTempFile("madtools_repair_", ".pdf", outputFile.parentFile)
+        try {
+            val raw = inputFile.readBytes()
+            val headerIdx = findPdfHeaderOffset(raw)
+            val needsEof = !hasEofMarker(raw)
+            val patched = if (headerIdx > 0 || needsEof) {
+                val sliced = if (headerIdx > 0) raw.copyOfRange(headerIdx, raw.size) else raw
+                if (needsEof) {
+                    sliced + "\n%%EOF\n".toByteArray(Charsets.US_ASCII)
+                } else {
+                    sliced
+                }
+            } else {
+                raw
+            }
+            patchedTemp.writeBytes(patched)
+
+            // 2a. Try direct save of patched file
+            val patchedDirect = runCatching {
+                PDDocument.load(patchedTemp, MemoryUsageSetting.setupTempFileOnly()).use { doc ->
+                    val pages = doc.numberOfPages
+                    doc.save(outputFile)
+                    val notes = buildList {
+                        if (headerIdx > 0) add("trimmed corrupted header")
+                        if (needsEof) add("restored EOF")
+                        add("rebuilt xref")
+                    }.joinToString(", ")
+                    RepairResult(pages, "${notes.replaceFirstChar { it.uppercase() }} ($pages pages)")
+                }
+            }.getOrNull()
+            if (patchedDirect != null) return patchedDirect
+
+            // 2b. Page-by-page salvage into a brand-new clean PDDocument
+            return PDDocument.load(patchedTemp, MemoryUsageSetting.setupTempFileOnly()).use { src ->
+                PDDocument().use { outDoc ->
+                    var salvaged = 0
+                    for (i in 0 until src.numberOfPages) {
+                        val imported = runCatching {
+                            outDoc.importPage(src.getPage(i))
+                            true
+                        }.getOrDefault(false)
+                        if (imported) salvaged++
+                    }
+                    require(salvaged > 0) { "No readable pages could be recovered from this PDF" }
+                    outDoc.save(outputFile)
+                    RepairResult(salvaged, "Salvaged $salvaged of ${src.numberOfPages} readable page(s)")
+                }
+            }
+        } finally {
+            patchedTemp.delete()
         }
+    }
+
+    private fun findPdfHeaderOffset(bytes: ByteArray): Int {
+        val marker = "%PDF-".toByteArray(Charsets.US_ASCII)
+        outer@ for (i in 0..bytes.size - marker.size) {
+            for (j in marker.indices) {
+                if (bytes[i + j] != marker[j]) continue@outer
+            }
+            return i
+        }
+        return -1
+    }
+
+    private fun hasEofMarker(bytes: ByteArray): Boolean {
+        val tailLen = minOf(bytes.size, 2048)
+        val tail = String(bytes, bytes.size - tailLen, tailLen, Charsets.ISO_8859_1)
+        return tail.contains("%%EOF")
     }
 
     fun comparePdf(fileA: File, fileB: File): String {

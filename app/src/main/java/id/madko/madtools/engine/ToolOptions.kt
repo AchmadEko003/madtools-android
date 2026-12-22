@@ -116,6 +116,10 @@ data class ToolOptions(
     val watermarkRotation: Float = 315f,
     val watermarkScale: Float = 1.0f,
     val formFieldName: String = "field_1",
+    val formFieldDefaultValue: String = "",
+    val formFieldFontSizePt: Int = 0, // 0 = auto-scale to box height
+    val formFieldMultiline: Boolean = false,
+    val formFieldRequired: Boolean = false,
     val formFieldValues: Map<String, String> = emptyMap(),
 
     // Layout Settings

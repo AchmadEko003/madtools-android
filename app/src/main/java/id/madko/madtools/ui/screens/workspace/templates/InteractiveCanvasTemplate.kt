@@ -73,10 +73,12 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import id.madko.madtools.data.PdfPreviewRepository
+import id.madko.madtools.engine.NormalizedBox
 import id.madko.madtools.engine.SignPageScope
 import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.WatermarkMode
@@ -217,6 +219,20 @@ fun InteractiveCanvasTemplate(
 
                     if (toolId in listOf(ToolId.SIGN_PDF, ToolId.REDACT_PDF, ToolId.CREATE_FORM) && showOverlayForCurrentPage) {
                         val sigForAspect = if (toolId == ToolId.SIGN_PDF) options.signatureBitmap else null
+                        LaunchedEffect(toolId) {
+                            if (toolId == ToolId.CREATE_FORM && options.overlayBox == NormalizedBox()) {
+                                onUpdateOptions {
+                                    it.copy(
+                                        overlayBox = NormalizedBox(
+                                            left = 0.22f,
+                                            top = 0.45f,
+                                            width = 0.48f,
+                                            height = 0.055f
+                                        )
+                                    )
+                                }
+                            }
+                        }
                         LaunchedEffect(sigForAspect, canvasW, canvasH) {
                             if (sigForAspect != null && !sigForAspect.isRecycled && canvasW > 0f && canvasH > 0f && sigForAspect.height > 0) {
                                 val sigAspect = sigForAspect.width.toFloat() / sigForAspect.height.toFloat()
@@ -301,7 +317,7 @@ fun InteractiveCanvasTemplate(
                                     .background(
                                         when (toolId) {
                                             ToolId.REDACT_PDF -> MaterialTheme.colorScheme.error.copy(alpha = 0.20f)
-                                            ToolId.CREATE_FORM -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f)
+                                            ToolId.CREATE_FORM -> Color.White.copy(alpha = 0.88f)
                                             ToolId.SIGN_PDF -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.60f)
                                             else -> Color.Transparent
                                         }
@@ -335,12 +351,36 @@ fun InteractiveCanvasTemplate(
                                         contentScale = androidx.compose.ui.layout.ContentScale.FillBounds,
                                         modifier = Modifier.fillMaxSize()
                                     )
+                                } else if (toolId == ToolId.CREATE_FORM) {
+                                    val previewSp = with(density) {
+                                        val px = if (options.formFieldFontSizePt > 0) {
+                                            (options.formFieldFontSizePt / 842f) * canvasH
+                                        } else {
+                                            boxHPx * 0.52f
+                                        }
+                                        px.coerceIn(10f, 36f).toSp()
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(horizontal = 8.dp),
+                                        contentAlignment = if (options.formFieldMultiline) Alignment.TopStart else Alignment.CenterStart
+                                    ) {
+                                        Text(
+                                            text = options.formFieldDefaultValue.ifBlank { options.formFieldName },
+                                            color = if (options.formFieldDefaultValue.isNotBlank()) Color(0xFF1A1A1A)
+                                            else MaterialTheme.colorScheme.primary.copy(alpha = 0.75f),
+                                            fontSize = previewSp,
+                                            maxLines = if (options.formFieldMultiline) 4 else 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = if (options.formFieldMultiline) Modifier.padding(top = 4.dp) else Modifier
+                                        )
+                                    }
                                 } else {
                                     Text(
                                         text = when (toolId) {
                                             ToolId.SIGN_PDF -> "TTD"
-                                            ToolId.REDACT_PDF -> "REDAKSI"
-                                            else -> options.formFieldName
+                                            else -> "REDAKSI"
                                         },
                                         style = MaterialTheme.typography.labelSmall,
                                         color = if (toolId == ToolId.REDACT_PDF) {
