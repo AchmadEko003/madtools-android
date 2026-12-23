@@ -148,6 +148,16 @@
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Terhubung ke akun Google Play</string>
     <string name="pro_trial_remaining">Sisa coba gratis fitur Pro: %1$d dari %2$d</string>
+    <string name="pro_trial_exhausted_banner">Trial Pro habis — ketuk untuk upgrade</string>
+    <string name="pro_banner_upgrade_required">Fitur Pro — ketuk untuk langganan atau coba gratis</string>
+    <string name="pro_badge_free_trial">Gratis %1$s</string>
+    <string name="pro_cta_start_trial">Mulai Uji Coba Gratis</string>
+    <string name="pro_trial_disclaimer">Gratis %1$s, lalu %2$s %3$s • Batal kapan saja</string>
+    <string name="pro_unit_day">hari</string>
+    <string name="pro_unit_week">minggu</string>
+    <string name="pro_unit_month">bulan</string>
+    <string name="pro_unit_year">tahun</string>
+    <string name="pro_card_free_desc_play">Fitur dasar gratis tanpa batas</string>
     <string name="pro_perk_word">Konversi Word &amp; Excel ↔ PDF tanpa batas</string>
     <string name="pro_perk_edit_sign">Edit Teks OCR, Redact &amp; Formulir PDF</string>
     <string name="pro_perk_security_images">PDF ke Gambar, Ekstrak &amp; Ganti Gambar Tertanam</string>
@@ -186,4 +196,9 @@
     <string name="confirm_delete_multiple_title">Hapus %1$d file permanen?</string>
     <string name="confirm_delete_multiple_message">%1$d file yang dipilih akan dihapus secara permanen dari perangkat dan tidak dapat dipulihkan.</string>
     <string name="files_deleted_count_toast">%1$d file dihapus</string>
+    <string name="pdf_to_excel_mode_title">Tipe Konversi</string>
+    <string name="pdf_to_excel_mode_with_text">Dengan Teks</string>
+    <string name="pdf_to_excel_mode_table_only">Hanya Tabel</string>
+    <string name="pdf_to_excel_mode_with_text_desc">Seluruh teks dan tabel pada halaman ikut dikonversi ke Excel</string>
+    <string name="pdf_to_excel_mode_table_only_desc">Hanya mengambil baris tabel (judul/paragraf di luar tabel dilewati)</string>
 </resources>

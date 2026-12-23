@@ -211,15 +211,23 @@ class BillingRepository(private val context: Context) {
                 val pd = detailsList.first()
                 cachedProductDetails = pd
                 val mapped = ProPlanId.entries.map { plan ->
-                    val matchingOffer = pd.subscriptionOfferDetails?.firstOrNull {
-                        it.basePlanId == plan.basePlanId
+                    val matchingOffers = pd.subscriptionOfferDetails
+                        ?.filter { it.basePlanId == plan.basePlanId }
+                        .orEmpty()
+                    // Prefer an eligible free-trial offer if Google Play returns one for this account;
+                    // once used/canceled, Play omits it and we naturally fall back to the paid base offer.
+                    val trialOffer = matchingOffers.firstOrNull { offer ->
+                        offer.pricingPhases.pricingPhaseList.any { it.priceAmountMicros == 0L }
                     }
-                    val price = matchingOffer?.pricingPhases?.pricingPhaseList?.firstOrNull()?.formattedPrice
-                        ?: plan.fallbackPriceIdr
+                    val selectedOffer = trialOffer ?: matchingOffers.firstOrNull()
+                    val phases = selectedOffer?.pricingPhases?.pricingPhaseList.orEmpty()
+                    val freePhase = phases.firstOrNull { it.priceAmountMicros == 0L }
+                    val recurringPhase = phases.lastOrNull { it.priceAmountMicros > 0L }
                     ProPlanOffer(
                         planId = plan,
-                        formattedPrice = price,
-                        offerToken = matchingOffer?.offerToken
+                        formattedPrice = recurringPhase?.formattedPrice ?: plan.fallbackPriceIdr,
+                        offerToken = selectedOffer?.offerToken,
+                        freeTrialPeriodIso = freePhase?.billingPeriod
                     )
                 }
                 _offers.value = mapped
@@ -272,7 +280,7 @@ class BillingRepository(private val context: Context) {
 
     companion object {
         const val SUB_PRODUCT_ID = "madtools_pro"
-        const val MAX_FREE_TRIALS = 3
+        const val MAX_FREE_TRIALS = 0
         private const val OFFLINE_GRACE_MS = 3L * 24L * 60L * 60L * 1000L
     }
 }

@@ -86,6 +86,7 @@ import id.madko.madtools.engine.ImageExportFormat
 import id.madko.madtools.engine.LayoutMode
 import id.madko.madtools.engine.PageNumberAlignment
 import id.madko.madtools.engine.PdfFontFamily
+import id.madko.madtools.engine.PdfToExcelMode
 import id.madko.madtools.engine.PdfToWordMode
 import id.madko.madtools.engine.PaperSize
 import id.madko.madtools.engine.SignPageScope
@@ -111,6 +112,7 @@ fun toolHasFormSheet(toolId: ToolId): Boolean = toolId in setOf(
     ToolId.PDF_TO_IMAGES,
     ToolId.EXTRACT_IMAGES,
     ToolId.PDF_TO_WORD,
+    ToolId.PDF_TO_EXCEL,
     ToolId.WEB_TO_PDF
 )
 
@@ -1411,6 +1413,38 @@ fun WorkspaceFormSheet(
                                 stringResource(R.string.pdf_to_word_mode_editable_desc)
                             } else {
                                 stringResource(R.string.pdf_to_word_mode_visual_desc)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    ToolId.PDF_TO_EXCEL -> {
+                        Text(
+                            text = stringResource(R.string.pdf_to_excel_mode_title),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(
+                                selected = options.pdfToExcelMode == PdfToExcelMode.WITH_TEXT,
+                                onClick = {
+                                    onUpdateOptions { it.copy(pdfToExcelMode = PdfToExcelMode.WITH_TEXT) }
+                                },
+                                label = { Text(stringResource(R.string.pdf_to_excel_mode_with_text)) }
+                            )
+                            FilterChip(
+                                selected = options.pdfToExcelMode == PdfToExcelMode.TABLE_ONLY,
+                                onClick = {
+                                    onUpdateOptions { it.copy(pdfToExcelMode = PdfToExcelMode.TABLE_ONLY) }
+                                },
+                                label = { Text(stringResource(R.string.pdf_to_excel_mode_table_only)) }
+                            )
+                        }
+                        Text(
+                            text = if (options.pdfToExcelMode == PdfToExcelMode.WITH_TEXT) {
+                                stringResource(R.string.pdf_to_excel_mode_with_text_desc)
+                            } else {
+                                stringResource(R.string.pdf_to_excel_mode_table_only_desc)
                             },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

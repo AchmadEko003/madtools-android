@@ -47,8 +47,12 @@ class OfficeConverterEngine(
         return paragraphs.joinToString("\n\n")
     }
 
-    fun pdfToExcel(pdfFile: File, outputXlsx: File): Int {
-        return PdfToXlsxConverter().convert(pdfFile, outputXlsx)
+    fun pdfToExcel(
+        pdfFile: File,
+        outputXlsx: File,
+        mode: PdfToExcelMode = PdfToExcelMode.WITH_TEXT
+    ): Int {
+        return PdfToXlsxConverter().convert(pdfFile, outputXlsx, mode)
     }
 
     fun excelToPdf(xlsxFile: File, outputPdf: File) {

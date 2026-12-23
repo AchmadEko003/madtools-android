@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.outlined.RestartAlt
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.WorkspacePremium
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -64,6 +66,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
@@ -315,6 +318,12 @@ fun WorkspaceScreen(
                         Column(modifier = Modifier.fillMaxSize()) {
                             if (s.showRamGuardWarning) {
                                 RamGuardBanner()
+                            }
+                            if (ToolCatalog.requiresPro(toolId, options) && !proState.isPro) {
+                                ProTrialBanner(
+                                    proState = proState,
+                                    onClick = { showPaywallSheet = true }
+                                )
                             }
                             Box(modifier = Modifier.weight(1f)) {
                                 when (tool.template) {
@@ -647,6 +656,54 @@ private fun RamGuardBanner() {
                 text = stringResource(R.string.ws_ram_guard_warning),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProTrialBanner(
+    proState: ProState,
+    onClick: () -> Unit
+) {
+    val usesPlayTrialOnly = proState.freeTrialsMax == 0
+    val exhausted = !usesPlayTrialOnly && proState.freeTrialsRemaining == 0
+    Surface(
+        color = if (exhausted) MaterialTheme.colorScheme.errorContainer
+        else MaterialTheme.colorScheme.primaryContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.WorkspacePremium,
+                contentDescription = null,
+                tint = if (exhausted) MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = when {
+                    usesPlayTrialOnly -> stringResource(R.string.pro_banner_upgrade_required)
+                    exhausted -> stringResource(R.string.pro_trial_exhausted_banner)
+                    else -> stringResource(
+                        R.string.pro_trial_remaining,
+                        proState.freeTrialsRemaining,
+                        proState.freeTrialsMax
+                    )
+                },
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (exhausted) MaterialTheme.colorScheme.onErrorContainer
+                else MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }

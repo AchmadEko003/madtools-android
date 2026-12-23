@@ -10,6 +10,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import id.madko.madtools.engine.OfficeConverterEngine
+import id.madko.madtools.engine.PdfToExcelMode
 import id.madko.madtools.engine.xlsx.XlsxParser
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -107,6 +108,166 @@ class XlsxEndToEndInstrumentedTest {
         } finally {
             pdf.delete()
             xlsx.delete()
+        }
+    }
+
+    @Test
+    fun pdfToExcelPreservesCellBackgroundTextColorAndBorders() {
+        val dir = context.cacheDir
+        val pdf = File(dir, "it_styled_table_source.pdf")
+        val xlsx = File(dir, "it_styled_table_out.xlsx")
+        try {
+            PDDocument().use { doc ->
+                val page = PDPage(PDRectangle.A4)
+                doc.addPage(page)
+                PDPageContentStream(doc, page).use { cs ->
+                    val x0 = 60f
+                    val colWs = listOf(140f, 80f, 100f)
+                    val totalW = colWs.sum()
+                    val rowTop = 740f
+                    val rowH = 24f
+
+                    // Header row fill #1D9BF0
+                    cs.setNonStrokingColor(0x1D / 255f, 0x9B / 255f, 0xF0 / 255f)
+                    cs.addRect(x0, rowTop - rowH, totalW, rowH)
+                    cs.fill()
+
+                    // Shaded row 1 fill #F1F5F9
+                    cs.setNonStrokingColor(0xF1 / 255f, 0xF5 / 255f, 0xF9 / 255f)
+                    cs.addRect(x0, rowTop - rowH * 2, totalW, rowH)
+                    cs.fill()
+
+                    // Dark borders #0F172A
+                    cs.setStrokingColor(0x0F / 255f, 0x17 / 255f, 0x2A / 255f)
+                    cs.setLineWidth(1.2f)
+                    for (r in 0..2) {
+                        val y = rowTop - rowH * r
+                        cs.moveTo(x0, y)
+                        cs.lineTo(x0 + totalW, y)
+                        cs.stroke()
+                    }
+                    var cx = x0
+                    for (w in colWs + listOf(0f)) {
+                        cs.moveTo(cx, rowTop)
+                        cs.lineTo(cx, rowTop - rowH * 2)
+                        cs.stroke()
+                        cx += w
+                    }
+
+                    // Header white bold text
+                    cs.setNonStrokingColor(1f, 1f, 1f)
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA_BOLD, 11f)
+                    cs.newLineAtOffset(x0 + 8f, rowTop - 16f)
+                    cs.showText("Product")
+                    cs.newLineAtOffset(colWs[0], 0f)
+                    cs.showText("Qty")
+                    cs.newLineAtOffset(colWs[1], 0f)
+                    cs.showText("Price")
+                    cs.endText()
+
+                    // Row 1 dark text
+                    cs.setNonStrokingColor(0x0F / 255f, 0x17 / 255f, 0x2A / 255f)
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA, 11f)
+                    cs.newLineAtOffset(x0 + 8f, rowTop - rowH - 16f)
+                    cs.showText("Laptop")
+                    cs.newLineAtOffset(colWs[0], 0f)
+                    cs.showText("2")
+                    cs.newLineAtOffset(colWs[1], 0f)
+                    cs.showText("15000000")
+                    cs.endText()
+                }
+                doc.save(pdf)
+            }
+
+            OfficeConverterEngine(context).pdfToExcel(pdf, xlsx, PdfToExcelMode.TABLE_ONLY)
+            val sheet = XlsxParser().parse(xlsx).sheets.first()
+
+            val h0 = sheet.cells[0 to 0]
+            assertEquals("Product", h0?.text)
+            assertEquals("1D9BF0", h0?.style?.fillHex)
+            assertEquals("FFFFFF", h0?.style?.font?.colorHex)
+            assertTrue("Header should be bold", h0?.style?.font?.bold == true)
+            assertTrue("Header should have visible top border", h0?.style?.borders?.top?.isVisible == true)
+            assertEquals("0F172A", h0?.style?.borders?.top?.colorHex)
+
+            val r1 = sheet.cells[1 to 0]
+            assertEquals("Laptop", r1?.text)
+            assertEquals("F1F5F9", r1?.style?.fillHex)
+            assertEquals("0F172A", r1?.style?.font?.colorHex)
+        } finally {
+            pdf.delete()
+            xlsx.delete()
+        }
+    }
+
+    @Test
+    fun pdfToExcelWithTextVsTableOnlyMode() {
+        val dir = context.cacheDir
+        val pdf = File(dir, "it_mixed_source.pdf")
+        val xlsxWithText = File(dir, "it_mixed_with_text.xlsx")
+        val xlsxTableOnly = File(dir, "it_mixed_table_only.xlsx")
+        try {
+            PDDocument().use { doc ->
+                val page = PDPage(PDRectangle.A4)
+                doc.addPage(page)
+                PDPageContentStream(doc, page).use { cs ->
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA_BOLD, 16f)
+                    cs.newLineAtOffset(72f, 770f)
+                    cs.showText("Monthly Sales Summary")
+                    cs.endText()
+
+                    cs.beginText()
+                    cs.setFont(PDType1Font.HELVETICA, 11f)
+                    cs.newLineAtOffset(72f, 740f)
+                    cs.showText("This paragraph describes the table below.")
+                    cs.endText()
+
+                    val rows = listOf(
+                        Triple("Item", "Qty", "Price"),
+                        Triple("Notebook", "3", "45000"),
+                        Triple("Pen", "10", "5000")
+                    )
+                    var y = 690f
+                    rows.forEachIndexed { idx, (c1, c2, c3) ->
+                        val f = if (idx == 0) PDType1Font.HELVETICA_BOLD else PDType1Font.HELVETICA
+                        cs.beginText()
+                        cs.setFont(f, 11f)
+                        cs.newLineAtOffset(72f, y)
+                        cs.showText(c1)
+                        cs.newLineAtOffset(160f, 0f)
+                        cs.showText(c2)
+                        cs.newLineAtOffset(120f, 0f)
+                        cs.showText(c3)
+                        cs.endText()
+                        y -= 20f
+                    }
+                }
+                doc.save(pdf)
+            }
+
+            val engine = OfficeConverterEngine(context)
+
+            val withTextRows = engine.pdfToExcel(pdf, xlsxWithText, PdfToExcelMode.WITH_TEXT)
+            assertEquals(5, withTextRows)
+            val parsedWithText = XlsxParser().parse(xlsxWithText).sheets.first()
+            assertTrue(parsedWithText.cells.values.any { it.text.contains("Monthly Sales Summary") })
+            assertTrue(parsedWithText.cells.values.any { it.text.contains("Notebook") })
+
+            val tableOnlyRows = engine.pdfToExcel(pdf, xlsxTableOnly, PdfToExcelMode.TABLE_ONLY)
+            assertEquals(3, tableOnlyRows)
+            val parsedTableOnly = XlsxParser().parse(xlsxTableOnly).sheets.first()
+            assertTrue(parsedTableOnly.cells.values.none { it.text.contains("Monthly Sales Summary") })
+            assertTrue(parsedTableOnly.cells.values.none { it.text.contains("describes the table") })
+            assertEquals("Item", parsedTableOnly.cells[0 to 0]?.text)
+            assertEquals("Notebook", parsedTableOnly.cells[1 to 0]?.text)
+            assertEquals("Pen", parsedTableOnly.cells[2 to 0]?.text)
+        } finally {
+            pdf.delete()
+            xlsxWithText.delete()
+            xlsxTableOnly.delete()
         }
     }
 

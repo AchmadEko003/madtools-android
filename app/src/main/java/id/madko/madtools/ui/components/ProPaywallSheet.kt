@@ -218,7 +218,21 @@ fun ProPaywallSheet(
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
-                                    if (badgeRes != null) {
+                                    if (offer.hasFreeTrial) {
+                                        val trialLabel = formatTrialPeriodLabel(context, offer.freeTrialPeriodIso)
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.tertiaryContainer
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.pro_badge_free_trial, trialLabel),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                                fontWeight = FontWeight.SemiBold,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    } else if (badgeRes != null) {
                                         Surface(
                                             shape = CircleShape,
                                             color = MaterialTheme.colorScheme.primary
@@ -251,6 +265,7 @@ fun ProPaywallSheet(
                 }
             }
 
+            val selectedOffer = orderedOffers.firstOrNull { it.planId == selectedPlan }
             Button(
                 onClick = {
                     val activity = context.findActivity()
@@ -279,8 +294,31 @@ fun ProPaywallSheet(
                     .height(50.dp)
             ) {
                 Text(
-                    text = stringResource(R.string.pro_cta_subscribe),
+                    text = stringResource(
+                        if (selectedOffer?.hasFreeTrial == true) R.string.pro_cta_start_trial
+                        else R.string.pro_cta_subscribe
+                    ),
                     fontWeight = FontWeight.SemiBold
+                )
+            }
+
+            if (selectedOffer?.hasFreeTrial == true) {
+                val periodRes = when (selectedOffer.planId) {
+                    ProPlanId.YEARLY -> R.string.pro_period_yearly
+                    ProPlanId.MONTHLY -> R.string.pro_period_monthly
+                    ProPlanId.WEEKLY -> R.string.pro_period_weekly
+                }
+                val trialLabel = formatTrialPeriodLabel(context, selectedOffer.freeTrialPeriodIso)
+                Text(
+                    text = stringResource(
+                        R.string.pro_trial_disclaimer,
+                        trialLabel,
+                        selectedOffer.formattedPrice,
+                        stringResource(periodRes)
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.align(Alignment.CenterHorizontally)
                 )
             }
 
@@ -294,6 +332,21 @@ fun ProPaywallSheet(
             }
         }
     }
+}
+
+private fun formatTrialPeriodLabel(context: Context, isoPeriod: String?): String {
+    if (isoPeriod.isNullOrBlank()) return ""
+    val match = Regex("^P(\\d+)([DWMY])$", RegexOption.IGNORE_CASE).matchEntire(isoPeriod.trim())
+        ?: return isoPeriod
+    val count = match.groupValues[1].toIntOrNull() ?: return isoPeriod
+    val unitRes = when (match.groupValues[2].uppercase()) {
+        "D" -> R.string.pro_unit_day
+        "W" -> R.string.pro_unit_week
+        "M" -> R.string.pro_unit_month
+        "Y" -> R.string.pro_unit_year
+        else -> return isoPeriod
+    }
+    return "$count ${context.getString(unitRes)}"
 }
 
 private tailrec fun Context.findActivity(): Activity? = when (this) {

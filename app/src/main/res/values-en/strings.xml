@@ -148,6 +148,16 @@
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Linked to your Google Play account</string>
     <string name="pro_trial_remaining">Free Pro trials remaining: %1$d of %2$d</string>
+    <string name="pro_trial_exhausted_banner">Pro trials used up — tap to upgrade</string>
+    <string name="pro_banner_upgrade_required">Pro feature — tap to subscribe or start free trial</string>
+    <string name="pro_badge_free_trial">Free %1$s</string>
+    <string name="pro_cta_start_trial">Start Free Trial</string>
+    <string name="pro_trial_disclaimer">Free for %1$s, then %2$s %3$s • Cancel anytime</string>
+    <string name="pro_unit_day">day(s)</string>
+    <string name="pro_unit_week">week(s)</string>
+    <string name="pro_unit_month">month(s)</string>
+    <string name="pro_unit_year">year(s)</string>
+    <string name="pro_card_free_desc_play">Unlimited basic tools</string>
     <string name="pro_perk_word">Unlimited Word &amp; Excel ↔ PDF conversion</string>
     <string name="pro_perk_edit_sign">OCR Text Editor, Redact &amp; PDF Forms</string>
     <string name="pro_perk_security_images">PDF to Images, Extract &amp; Replace Embedded Images</string>
@@ -186,4 +196,9 @@
     <string name="confirm_delete_multiple_title">Delete %1$d files permanently?</string>
     <string name="confirm_delete_multiple_message">%1$d selected files will be permanently deleted from this device and cannot be recovered.</string>
     <string name="files_deleted_count_toast">%1$d files deleted</string>
+    <string name="pdf_to_excel_mode_title">Conversion Type</string>
+    <string name="pdf_to_excel_mode_with_text">With Text</string>
+    <string name="pdf_to_excel_mode_table_only">Table Only</string>
+    <string name="pdf_to_excel_mode_with_text_desc">Convert all text and tables on each page into Excel</string>
+    <string name="pdf_to_excel_mode_table_only_desc">Extract only detected table rows (skip narrative text and headings)</string>
 </resources>

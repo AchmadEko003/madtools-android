@@ -276,13 +276,14 @@ class ToolProcessor(
             ToolId.PDF_TO_EXCEL -> {
                 val input = requireNotNull(firstFile) { "No PDF file selected" }
                 val tmp = fileRepository.createTempFile("excel", ".xlsx")
-                val rows = withContext(Dispatchers.IO) { office.pdfToExcel(input, tmp) }
+                val rows = withContext(Dispatchers.IO) { office.pdfToExcel(input, tmp, options.pdfToExcelMode) }
                 val saved = fileRepository.saveToDocumentsMadTools(
                     tmp,
                     "${baseName}.xlsx",
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
                 )
-                ProcessOutcome(saved, saved.name, "Exported $rows row(s) to Excel (.xlsx)")
+                val modeLabel = if (options.pdfToExcelMode == PdfToExcelMode.TABLE_ONLY) "table only" else "with text"
+                ProcessOutcome(saved, saved.name, "Exported $rows row(s) to Excel (.xlsx, $modeLabel)")
             }
 
             ToolId.EXCEL_TO_PDF -> {

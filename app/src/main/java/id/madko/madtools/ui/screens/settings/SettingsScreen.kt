@@ -108,10 +108,10 @@ fun SettingsScreen(
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                text = if (proState.isPro) {
-                                    stringResource(R.string.pro_card_active_desc)
-                                } else {
-                                    stringResource(
+                                text = when {
+                                    proState.isPro -> stringResource(R.string.pro_card_active_desc)
+                                    proState.freeTrialsMax == 0 -> stringResource(R.string.pro_card_free_desc_play)
+                                    else -> stringResource(
                                         R.string.pro_card_free_desc,
                                         proState.freeTrialsRemaining,
                                         proState.freeTrialsMax
@@ -158,8 +158,10 @@ fun SettingsScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 modifier = Modifier.weight(1f)
                             )
-                            TextButton(onClick = onDebugResetTrial) {
-                                Text(stringResource(R.string.pro_debug_reset_trial))
+                            if (proState.freeTrialsMax > 0) {
+                                TextButton(onClick = onDebugResetTrial) {
+                                    Text(stringResource(R.string.pro_debug_reset_trial))
+                                }
                             }
                             Switch(
                                 checked = proState.isDebugOverride,

@@ -36,6 +36,11 @@ enum class PdfToWordMode {
     EXACT_VISUAL
 }
 
+enum class PdfToExcelMode {
+    WITH_TEXT,
+    TABLE_ONLY
+}
+
 enum class WatermarkMode {
     TEXT,
     IMAGE
@@ -158,7 +163,10 @@ data class ToolOptions(
     val paperSize: PaperSize = PaperSize.A4,
 
     // PDF -> Word
-    val pdfToWordMode: PdfToWordMode = PdfToWordMode.EDITABLE_LAYOUT
+    val pdfToWordMode: PdfToWordMode = PdfToWordMode.EDITABLE_LAYOUT,
+
+    // PDF -> Excel
+    val pdfToExcelMode: PdfToExcelMode = PdfToExcelMode.WITH_TEXT
 )
 
 data class ProcessOutcome(
