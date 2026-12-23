@@ -45,6 +45,7 @@ import id.madko.madtools.model.ToolId
 import id.madko.madtools.ui.components.DockTab
 import id.madko.madtools.ui.components.FileActionBottomSheet
 import id.madko.madtools.ui.components.FloatingDock
+import id.madko.madtools.ui.components.ProPaywallSheet
 import id.madko.madtools.ui.screens.files.FilesScreen
 import id.madko.madtools.ui.screens.home.HomeScreen
 import id.madko.madtools.ui.screens.tools.ToolsScreen
@@ -69,7 +70,10 @@ fun MadToolsNavGraph(
     val showBottomBar = currentRoute != Screen.Workspace.route
 
     val savedFiles by container.fileRepository.savedFiles.collectAsStateWithLifecycle()
+    val proState by container.billingRepository.proState.collectAsStateWithLifecycle()
+    val proOffers by container.billingRepository.offers.collectAsStateWithLifecycle()
     var selectedFileForSheet by remember { mutableStateOf<LocalFileItem?>(null) }
+    var showPaywallFromHome by remember { mutableStateOf(false) }
     var preloadedDocs by remember { mutableStateOf<List<PickedDocument>>(emptyList()) }
     var pendingCameraFile by remember { mutableStateOf<File?>(null) }
     var focusToolsSearchTrigger by remember { mutableIntStateOf(0) }
@@ -185,6 +189,7 @@ fun MadToolsNavGraph(
                     when (DockTab.entries[page]) {
                         DockTab.HOME -> HomeScreen(
                             recentFiles = savedFiles,
+                            isProUser = proState.isPro,
                             onSearchClick = {
                                 focusToolsSearchTrigger++
                                 scope.launch { pagerState.animateScrollToPage(DockTab.TOOLS.ordinal) }
@@ -214,6 +219,7 @@ fun MadToolsNavGraph(
 
                         DockTab.TOOLS -> ToolsScreen(
                             focusSearchTrigger = focusToolsSearchTrigger,
+                            isProUser = proState.isPro,
                             onToolClick = { toolId ->
                                 preloadedDocs = emptyList()
                                 navController.navigate(Screen.Workspace.createRoute(toolId))
@@ -223,6 +229,26 @@ fun MadToolsNavGraph(
                         DockTab.FILES -> FilesScreen(
                             files = savedFiles,
                             settings = settings,
+                            proState = proState,
+                            isDebuggable = container.billingRepository.isDebuggable,
+                            onUpgradeProClick = { showPaywallFromHome = true },
+                            onRestoreProClick = {
+                                container.billingRepository.restorePurchases { active ->
+                                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                        Toast.makeText(
+                                            context,
+                                            if (active) R.string.pro_restored_active else R.string.pro_restored_none,
+                                            Toast.LENGTH_SHORT
+                                        ).show()
+                                    }
+                                }
+                            },
+                            onDebugProToggle = { enabled ->
+                                scope.launch { container.billingRepository.setDebugProOverride(enabled) }
+                            },
+                            onDebugResetTrial = {
+                                scope.launch { container.billingRepository.resetFreeTrialsForDebug() }
+                            },
                             onFileClick = { file -> selectedFileForSheet = file },
                             onThemeChange = onThemeChange,
                             onLanguageChange = onLanguageChange,
@@ -242,6 +268,7 @@ fun MadToolsNavGraph(
                         toolId = toolId,
                         fileRepository = container.fileRepository,
                         settingsRepository = container.settingsRepository,
+                        billingRepository = container.billingRepository,
                         previewRepository = container.previewRepository,
                         toolProcessor = container.toolProcessor
                     ).also { viewModel ->
@@ -254,6 +281,22 @@ fun MadToolsNavGraph(
                 WorkspaceScreen(
                     toolId = toolId,
                     viewModel = vm,
+                    proState = proState,
+                    proOffers = proOffers,
+                    onSubscribePro = { activity, planId ->
+                        container.billingRepository.launchPurchase(activity, planId)
+                    },
+                    onRestorePro = {
+                        container.billingRepository.restorePurchases { active ->
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                Toast.makeText(
+                                    context,
+                                    if (active) R.string.pro_restored_active else R.string.pro_restored_none,
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        }
+                    },
                     onBack = { navController.popBackStack() },
                     onOpenOutputFile = { file, mime ->
                         launchSafeIntent(context, container.fileRepository.buildOpenFileIntent(file, mime))
@@ -314,6 +357,28 @@ fun MadToolsNavGraph(
                     )
                 }
             }
+        )
+    }
+
+    if (showPaywallFromHome) {
+        ProPaywallSheet(
+            proState = proState,
+            offers = proOffers,
+            onSubscribe = { activity, planId ->
+                container.billingRepository.launchPurchase(activity, planId)
+            },
+            onRestore = {
+                container.billingRepository.restorePurchases { active ->
+                    android.os.Handler(android.os.Looper.getMainLooper()).post {
+                        Toast.makeText(
+                            context,
+                            if (active) R.string.pro_restored_active else R.string.pro_restored_none,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            },
+            onDismiss = { showPaywallFromHome = false }
         )
     }
 }

@@ -79,6 +79,7 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.coroutines.play.services)
+    implementation(libs.android.billing.ktx)
 
     testImplementation(libs.junit)
     testImplementation(libs.pdfbox.jvm)

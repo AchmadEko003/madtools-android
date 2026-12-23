@@ -38,6 +38,7 @@ import androidx.compose.material.icons.outlined.TextFields
 import androidx.compose.material.icons.outlined.Web
 import androidx.compose.ui.graphics.vector.ImageVector
 import id.madko.madtools.R
+import id.madko.madtools.engine.ToolOptions
 
 enum class ToolCategory(@StringRes val titleRes: Int, val isHidden: Boolean = false) {
     ORGANIZE(R.string.cat_organize),
@@ -113,7 +114,8 @@ data class ToolDefinition(
     val icon: ImageVector,
     val acceptedMimeTypes: List<String>,
     val allowMultipleFiles: Boolean = false,
-    val isHidden: Boolean = false
+    val isHidden: Boolean = false,
+    val isPro: Boolean = false
 )
 
 object ToolCatalog {
@@ -233,7 +235,8 @@ object ToolCatalog {
             titleRes = R.string.tool_redact_pdf,
             descRes = R.string.tool_redact_pdf_desc,
             icon = Icons.Outlined.RemoveRedEye,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.FILL_FORM,
@@ -242,7 +245,8 @@ object ToolCatalog {
             titleRes = R.string.tool_fill_form,
             descRes = R.string.tool_fill_form_desc,
             icon = Icons.Outlined.EditNote,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.CREATE_FORM,
@@ -251,7 +255,8 @@ object ToolCatalog {
             titleRes = R.string.tool_create_form,
             descRes = R.string.tool_create_form_desc,
             icon = Icons.Outlined.AddBox,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.EDIT_TEXT,
@@ -260,7 +265,8 @@ object ToolCatalog {
             titleRes = R.string.tool_edit_text,
             descRes = R.string.tool_edit_text_desc,
             icon = Icons.Outlined.FindReplace,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.EDIT_METADATA,
@@ -280,7 +286,8 @@ object ToolCatalog {
             titleRes = R.string.tool_pdf_to_word,
             descRes = R.string.tool_pdf_to_word_desc,
             icon = Icons.Outlined.Description,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.WORD_TO_PDF,
@@ -289,7 +296,8 @@ object ToolCatalog {
             titleRes = R.string.tool_word_to_pdf,
             descRes = R.string.tool_word_to_pdf_desc,
             icon = Icons.Outlined.PictureAsPdf,
-            acceptedMimeTypes = wordMime
+            acceptedMimeTypes = wordMime,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.PDF_TO_EXCEL,
@@ -360,7 +368,8 @@ object ToolCatalog {
             titleRes = R.string.tool_pdf_to_images,
             descRes = R.string.tool_pdf_to_images_desc,
             icon = Icons.Outlined.Image,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.EXTRACT_IMAGES,
@@ -369,7 +378,8 @@ object ToolCatalog {
             titleRes = R.string.tool_extract_images,
             descRes = R.string.tool_extract_images_desc,
             icon = Icons.Outlined.Crop,
-            acceptedMimeTypes = pdfOnly
+            acceptedMimeTypes = pdfOnly,
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.REPLACE_IMAGE,
@@ -379,7 +389,8 @@ object ToolCatalog {
             descRes = R.string.tool_replace_image_desc,
             icon = Icons.Outlined.SwapHoriz,
             acceptedMimeTypes = listOf("application/pdf", "image/*"),
-            allowMultipleFiles = true
+            allowMultipleFiles = true,
+            isPro = true
         ),
 
         // 5. Keamanan & Kompresi (5)
@@ -443,6 +454,9 @@ object ToolCatalog {
         byId.getValue(ToolId.WATERMARK_PDF),
         byId.getValue(ToolId.PROTECT_PDF)
     )
+
+    fun requiresPro(toolId: ToolId, options: ToolOptions = ToolOptions()): Boolean =
+        byId[toolId]?.isPro == true
 
     fun byCategory(category: ToolCategory): List<ToolDefinition> =
         allTools.filter { it.category == category }

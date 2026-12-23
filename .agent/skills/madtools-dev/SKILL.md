@@ -12,6 +12,7 @@ description: >-
 ## 1. Clean Native v3 Design System
 - **Light tokens** (`ui/theme/Color.kt`): Background `#F4F5F7`, Surface/Card `#FFFFFF`, Muted `#EDF0F2`, Primary `#1D9BF0`, Accent Container `#E3F3FE`.
 - **Dark tokens**: Background `#0E1217`, Surface/Card `#161C24`, Muted `#1F2732`, Primary `#4EB3F7`, Accent Container `#12334D`.
+- **System Bars (`Theme.kt`)**: `MadToolsTheme` syncs `WindowCompat.getInsetsController(window, view)` `isAppearanceLightStatusBars` and `isAppearanceLightNavigationBars` to `!darkTheme` via `SideEffect` so status bar icons (battery, signal, clock) stay legible across `SYSTEM` / `LIGHT` / `DARK` theme modes.
 - **Icons & Text**: Use Material `ImageVector` icons (`Icons.Outlined.*` / `Icons.Filled.*` / `Icons.AutoMirrored.*`). Never use emoji in UI strings or icons.
 - **Localization**: Keep all user-facing strings in `res/values/strings.xml` (ID) and `res/values-en/strings.xml` (EN).
 
@@ -33,8 +34,9 @@ description: >-
 - **Edge-to-Edge Cards & Page Switcher (`PdfPageBar.kt`)**: Keep `0.dp` wrapper padding around `PdfPageThumbnail` inside cards; float `Hal. X` / filename pills, rotation angle pills (`90°`/`180°`/`270°`), and `24.dp` pastel-red (`MaterialTheme.colorScheme.errorContainer` + `error` `14.dp` `Icons.Outlined.Delete`) `Box` + `.clickable` badges on top of the preview. Multi-page full-screen preview templates (`InteractiveCanvasTemplate`, `LayoutSettingsTemplate`, `FormTextTemplate`, `CompareImagesTemplate`) render `PdfPageBar` (`36.dp` `CircleShape` pill) floating in `WorkspaceScaffold` directly above the `Form` / `Proses Sekarang` action bar, and size their PDF preview cards with `BoxWithConstraints` + `aspectRatio` so the page never overflows the screen height.
 - **Merge PDF & Reorder**: `MERGE_PDF` shows 1 card per PDF (Page 1 thumbnail). Both `MERGE_PDF` and `REORDER_PAGES` use `gridDragReorder` long-press drag-and-drop with stable item keys and `Modifier.animateItem()`.
 
-## 5. Offline & Storage Invariants
+## 5. Offline, Monetization & Storage Invariants
 - **100% Offline**: `AndroidManifest.xml` must strip `INTERNET` and `ACCESS_NETWORK_STATE` (`tools:node="remove"`).
+- **Play Billing & Pro Gating (`BillingRepository`, `ProPaywallSheet`, `ToolCatalog.requiresPro`)**: Uses Google Play Billing (`billing-ktx` `SUBS` product `madtools_pro` with `weekly` Rp 19k, `monthly` Rp 59k, `yearly` Rp 199k base plans) over Play Store Binder IPC without `INTERNET` permission, caching active entitlement in `DataStore` with a 3-day offline grace window and 3 free Pro trial runs. Pro tools show a `PRO` pill badge on `HomeScreen` / `ToolsScreen` when unsubscribed, and `FilesScreen` exposes a **MadTools Pro** status card (plus debug override/reset switches in debuggable builds).
 - **Scoped Storage + SAF**: Pick files with `OpenDocument` / `OpenMultipleDocuments`; save outputs to `Documents/MadTools/` via `MediaStore.Files` (API 29+) and `FileProvider` for Open/Share.
 
 ## 6. Build, Test & Deploy

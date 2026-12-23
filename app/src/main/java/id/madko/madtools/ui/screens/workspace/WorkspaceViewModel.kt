@@ -3,6 +3,7 @@ package id.madko.madtools.ui.screens.workspace
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import id.madko.madtools.data.BillingRepository
 import id.madko.madtools.data.FileRepository
 import id.madko.madtools.data.PdfPreviewRepository
 import id.madko.madtools.data.SettingsRepository
@@ -10,10 +11,14 @@ import id.madko.madtools.engine.ToolOptions
 import id.madko.madtools.engine.ToolProcessor
 import id.madko.madtools.model.LocalFileItem
 import id.madko.madtools.model.PickedDocument
+import id.madko.madtools.model.ToolCatalog
 import id.madko.madtools.model.ToolId
 import id.madko.madtools.model.WorkspaceState
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -23,12 +28,16 @@ class WorkspaceViewModel(
     private val toolId: ToolId,
     private val fileRepository: FileRepository,
     private val settingsRepository: SettingsRepository,
+    private val billingRepository: BillingRepository,
     val previewRepository: PdfPreviewRepository,
     private val toolProcessor: ToolProcessor
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<WorkspaceState>(WorkspaceState.Empty)
     val state: StateFlow<WorkspaceState> = _state.asStateFlow()
+
+    private val _proRequiredEvent = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val proRequiredEvent: SharedFlow<Unit> = _proRequiredEvent.asSharedFlow()
 
     private val _options = MutableStateFlow(ToolOptions())
     val options: StateFlow<ToolOptions> = _options.asStateFlow()
@@ -188,6 +197,11 @@ class WorkspaceViewModel(
         if (docs.isEmpty() && toolId != ToolId.WEB_TO_PDF) return
 
         viewModelScope.launch {
+            val requiresPro = ToolCatalog.requiresPro(toolId, _options.value)
+            if (!billingRepository.tryAcquireProAccess(requiresPro)) {
+                _proRequiredEvent.tryEmit(Unit)
+                return@launch
+            }
             _state.value = WorkspaceState.Processing(0.15f, "Processing locally...")
             runCatching {
                 toolProcessor.process(

@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,12 +74,17 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.madko.madtools.R
 import id.madko.madtools.data.FileRepository
+import id.madko.madtools.data.PurchaseLaunchResult
 import id.madko.madtools.engine.WatermarkMode
+import id.madko.madtools.model.ProPlanId
+import id.madko.madtools.model.ProPlanOffer
+import id.madko.madtools.model.ProState
 import id.madko.madtools.model.ToolCatalog
 import id.madko.madtools.model.ToolId
 import id.madko.madtools.model.WorkspaceState
 import id.madko.madtools.model.WorkspaceTemplate
 import id.madko.madtools.ui.components.PdfPageBar
+import id.madko.madtools.ui.components.ProPaywallSheet
 import id.madko.madtools.ui.screens.workspace.templates.CompareImagesTemplate
 import id.madko.madtools.ui.screens.workspace.templates.CompressTemplate
 import id.madko.madtools.ui.screens.workspace.templates.ConversionMarkdownTemplate
@@ -93,6 +99,10 @@ import java.io.File
 fun WorkspaceScreen(
     toolId: ToolId,
     viewModel: WorkspaceViewModel,
+    proState: ProState = ProState(),
+    proOffers: List<ProPlanOffer> = emptyList(),
+    onSubscribePro: (android.app.Activity, ProPlanId) -> PurchaseLaunchResult = { _, _ -> PurchaseLaunchResult.ProductNotConfigured },
+    onRestorePro: () -> Unit = {},
     onBack: () -> Unit,
     onOpenOutputFile: (File, String) -> Unit,
     onShareOutputFile: (File, String) -> Unit
@@ -104,6 +114,13 @@ fun WorkspaceScreen(
     val context = LocalContext.current
 
     var showFormSheet by remember { mutableStateOf(false) }
+    var showPaywallSheet by remember { mutableStateOf(false) }
+
+    LaunchedEffect(viewModel) {
+        viewModel.proRequiredEvent.collect {
+            showPaywallSheet = true
+        }
+    }
 
     val singlePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -554,6 +571,15 @@ fun WorkspaceScreen(
                 onPickWatermarkImage = { watermarkImagePicker.launch(arrayOf("image/*")) },
                 onDismiss = { showFormSheet = false },
                 onProcessNow = { viewModel.processNow() }
+            )
+        }
+        if (showPaywallSheet) {
+            ProPaywallSheet(
+                proState = proState,
+                offers = proOffers,
+                onSubscribe = onSubscribePro,
+                onRestore = onRestorePro,
+                onDismiss = { showPaywallSheet = false }
             )
         }
     }

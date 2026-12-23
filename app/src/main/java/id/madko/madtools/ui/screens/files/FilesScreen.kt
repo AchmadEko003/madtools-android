@@ -13,20 +13,27 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.VerifiedUser
+import androidx.compose.material.icons.outlined.WorkspacePremium
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,6 +44,7 @@ import id.madko.madtools.R
 import id.madko.madtools.model.AppLanguage
 import id.madko.madtools.model.AppSettings
 import id.madko.madtools.model.LocalFileItem
+import id.madko.madtools.model.ProState
 import id.madko.madtools.model.ThemeMode
 import id.madko.madtools.ui.screens.home.RecentFileRow
 
@@ -44,6 +52,12 @@ import id.madko.madtools.ui.screens.home.RecentFileRow
 fun FilesScreen(
     files: List<LocalFileItem>,
     settings: AppSettings,
+    proState: ProState = ProState(),
+    isDebuggable: Boolean = false,
+    onUpgradeProClick: () -> Unit = {},
+    onRestoreProClick: () -> Unit = {},
+    onDebugProToggle: (Boolean) -> Unit = {},
+    onDebugResetTrial: () -> Unit = {},
     onFileClick: (LocalFileItem) -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onLanguageChange: (AppLanguage) -> Unit,
@@ -103,6 +117,99 @@ fun FilesScreen(
                 text = stringResource(R.string.settings_title),
                 style = MaterialTheme.typography.titleMedium
             )
+        }
+
+        // MadTools Pro Card
+        item {
+            Card(
+                shape = RoundedCornerShape(20.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.WorkspacePremium,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(
+                                    if (proState.isPro) R.string.pro_card_active_title
+                                    else R.string.pro_card_free_title
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = if (proState.isPro) {
+                                    stringResource(R.string.pro_card_active_desc)
+                                } else {
+                                    stringResource(
+                                        R.string.pro_card_free_desc,
+                                        proState.freeTrialsRemaining,
+                                        proState.freeTrialsMax
+                                    )
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (!proState.isPro) {
+                            Button(
+                                onClick = onUpgradeProClick,
+                                shape = CircleShape,
+                                elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(stringResource(R.string.pro_upgrade_button))
+                            }
+                        }
+                        OutlinedButton(
+                            onClick = onRestoreProClick,
+                            shape = CircleShape,
+                            modifier = if (proState.isPro) Modifier.fillMaxWidth() else Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.pro_restore_purchases))
+                        }
+                    }
+
+                    if (isDebuggable) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = stringResource(R.string.pro_debug_override),
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.weight(1f)
+                            )
+                            TextButton(onClick = onDebugResetTrial) {
+                                Text(stringResource(R.string.pro_debug_reset_trial))
+                            }
+                            Switch(
+                                checked = proState.isDebugOverride,
+                                onCheckedChange = onDebugProToggle
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         item {
