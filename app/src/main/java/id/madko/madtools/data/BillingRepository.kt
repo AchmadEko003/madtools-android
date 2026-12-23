@@ -7,7 +7,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -51,7 +50,6 @@ class BillingRepository(private val context: Context) {
         val IS_PRO_CACHED = booleanPreferencesKey("is_pro_cached")
         val ACTIVE_PLAN_ID = stringPreferencesKey("active_plan_id")
         val LAST_VERIFIED_AT = longPreferencesKey("last_verified_at")
-        val FREE_TRIALS_USED = intPreferencesKey("free_trials_used")
         val DEBUG_PRO_OVERRIDE = booleanPreferencesKey("debug_pro_override")
     }
 
@@ -76,8 +74,6 @@ class BillingRepository(private val context: Context) {
             ProState(
                 isPro = debugOverride || withinGrace,
                 activePlanId = if (debugOverride) "debug" else prefs[Keys.ACTIVE_PLAN_ID],
-                freeTrialsUsed = prefs[Keys.FREE_TRIALS_USED] ?: 0,
-                freeTrialsMax = MAX_FREE_TRIALS,
                 isDebugOverride = debugOverride
             )
         }
@@ -167,33 +163,12 @@ class BillingRepository(private val context: Context) {
         }
     }
 
-    suspend fun tryAcquireProAccess(requiresPro: Boolean): Boolean {
-        if (!requiresPro) return true
-        val current = proState.value
-        if (current.isPro) return true
-
-        var granted = false
-        context.proDataStore.edit { prefs ->
-            val used = prefs[Keys.FREE_TRIALS_USED] ?: 0
-            if (used < MAX_FREE_TRIALS) {
-                prefs[Keys.FREE_TRIALS_USED] = used + 1
-                granted = true
-            }
-        }
-        return granted
-    }
+    fun hasProAccess(requiresPro: Boolean): Boolean = !requiresPro || proState.value.isPro
 
     suspend fun setDebugProOverride(enabled: Boolean) {
         if (!isDebuggable) return
         context.proDataStore.edit { prefs ->
             prefs[Keys.DEBUG_PRO_OVERRIDE] = enabled
-        }
-    }
-
-    suspend fun resetFreeTrialsForDebug() {
-        if (!isDebuggable) return
-        context.proDataStore.edit { prefs ->
-            prefs[Keys.FREE_TRIALS_USED] = 0
         }
     }
 
@@ -280,7 +255,6 @@ class BillingRepository(private val context: Context) {
 
     companion object {
         const val SUB_PRODUCT_ID = "madtools_pro"
-        const val MAX_FREE_TRIALS = 0
         private const val OFFLINE_GRACE_MS = 3L * 24L * 60L * 60L * 1000L
     }
 }

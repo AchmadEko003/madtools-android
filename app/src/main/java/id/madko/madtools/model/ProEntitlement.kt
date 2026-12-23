@@ -22,10 +22,5 @@ data class ProPlanOffer(
 data class ProState(
     val isPro: Boolean = false,
     val activePlanId: String? = null,
-    val freeTrialsUsed: Int = 0,
-    val freeTrialsMax: Int = 0,
     val isDebugOverride: Boolean = false
-) {
-    val freeTrialsRemaining: Int
-        get() = (freeTrialsMax - freeTrialsUsed).coerceAtLeast(0)
-}
+)

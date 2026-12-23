@@ -147,8 +147,6 @@
     <string name="pro_badge">PRO</string>
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Terhubung ke akun Google Play</string>
-    <string name="pro_trial_remaining">Sisa coba gratis fitur Pro: %1$d dari %2$d</string>
-    <string name="pro_trial_exhausted_banner">Trial Pro habis — ketuk untuk upgrade</string>
     <string name="pro_banner_upgrade_required">Fitur Pro — ketuk untuk langganan atau coba gratis</string>
     <string name="pro_badge_free_trial">Gratis %1$s</string>
     <string name="pro_cta_start_trial">Mulai Uji Coba Gratis</string>
@@ -178,10 +176,8 @@
     <string name="pro_card_active_title">MadTools Pro Aktif</string>
     <string name="pro_card_active_desc">Semua fitur Pro terbuka penuh di perangkat ini</string>
     <string name="pro_card_free_title">Paket Gratis</string>
-    <string name="pro_card_free_desc">Fitur dasar gratis tanpa batas • Sisa trial Pro: %1$d/%2$d</string>
     <string name="pro_upgrade_button">Upgrade Pro</string>
     <string name="pro_debug_override">Debug: Simulasi Status Pro</string>
-    <string name="pro_debug_reset_trial">Reset Trial</string>
     <string name="action_delete_permanent">Hapus Permanen</string>
     <string name="action_cancel">Batal</string>
     <string name="confirm_delete_title">Hapus file permanen?</string>

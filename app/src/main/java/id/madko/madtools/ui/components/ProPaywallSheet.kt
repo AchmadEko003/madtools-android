@@ -121,24 +121,6 @@ fun ProPaywallSheet(
                 }
             }
 
-            if (proState.freeTrialsRemaining > 0) {
-                Surface(
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
-                ) {
-                    Text(
-                        text = stringResource(
-                            R.string.pro_trial_remaining,
-                            proState.freeTrialsRemaining,
-                            proState.freeTrialsMax
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
-                    )
-                }
-            }
-
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(
                     R.string.pro_perk_word,

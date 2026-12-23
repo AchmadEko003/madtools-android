@@ -198,7 +198,7 @@ class WorkspaceViewModel(
 
         viewModelScope.launch {
             val requiresPro = ToolCatalog.requiresPro(toolId, _options.value)
-            if (!billingRepository.tryAcquireProAccess(requiresPro)) {
+            if (!billingRepository.hasProAccess(requiresPro)) {
                 _proRequiredEvent.tryEmit(Unit)
                 return@launch
             }

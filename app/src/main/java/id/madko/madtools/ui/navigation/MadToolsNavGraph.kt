@@ -262,9 +262,6 @@ fun MadToolsNavGraph(
                             onDebugProToggle = { enabled ->
                                 scope.launch { container.billingRepository.setDebugProOverride(enabled) }
                             },
-                            onDebugResetTrial = {
-                                scope.launch { container.billingRepository.resetFreeTrialsForDebug() }
-                            },
                             onThemeChange = onThemeChange,
                             onLanguageChange = onLanguageChange,
                             onRamGuardToggle = onRamGuardToggle

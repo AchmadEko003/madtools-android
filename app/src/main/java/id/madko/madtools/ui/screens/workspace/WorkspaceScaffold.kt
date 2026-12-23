@@ -320,8 +320,7 @@ fun WorkspaceScreen(
                                 RamGuardBanner()
                             }
                             if (ToolCatalog.requiresPro(toolId, options) && !proState.isPro) {
-                                ProTrialBanner(
-                                    proState = proState,
+                                ProUpgradeBanner(
                                     onClick = { showPaywallSheet = true }
                                 )
                             }
@@ -662,15 +661,11 @@ private fun RamGuardBanner() {
 }
 
 @Composable
-private fun ProTrialBanner(
-    proState: ProState,
+private fun ProUpgradeBanner(
     onClick: () -> Unit
 ) {
-    val usesPlayTrialOnly = proState.freeTrialsMax == 0
-    val exhausted = !usesPlayTrialOnly && proState.freeTrialsRemaining == 0
     Surface(
-        color = if (exhausted) MaterialTheme.colorScheme.errorContainer
-        else MaterialTheme.colorScheme.primaryContainer,
+        color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -685,25 +680,15 @@ private fun ProTrialBanner(
             Icon(
                 imageVector = Icons.Outlined.WorkspacePremium,
                 contentDescription = null,
-                tint = if (exhausted) MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = when {
-                    usesPlayTrialOnly -> stringResource(R.string.pro_banner_upgrade_required)
-                    exhausted -> stringResource(R.string.pro_trial_exhausted_banner)
-                    else -> stringResource(
-                        R.string.pro_trial_remaining,
-                        proState.freeTrialsRemaining,
-                        proState.freeTrialsMax
-                    )
-                },
+                text = stringResource(R.string.pro_banner_upgrade_required),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.Medium,
-                color = if (exhausted) MaterialTheme.colorScheme.onErrorContainer
-                else MaterialTheme.colorScheme.onPrimaryContainer
+                color = MaterialTheme.colorScheme.onPrimaryContainer
             )
         }
     }

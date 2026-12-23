@@ -147,8 +147,6 @@
     <string name="pro_badge">PRO</string>
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Linked to your Google Play account</string>
-    <string name="pro_trial_remaining">Free Pro trials remaining: %1$d of %2$d</string>
-    <string name="pro_trial_exhausted_banner">Pro trials used up — tap to upgrade</string>
     <string name="pro_banner_upgrade_required">Pro feature — tap to subscribe or start free trial</string>
     <string name="pro_badge_free_trial">Free %1$s</string>
     <string name="pro_cta_start_trial">Start Free Trial</string>
@@ -178,10 +176,8 @@
     <string name="pro_card_active_title">MadTools Pro Active</string>
     <string name="pro_card_active_desc">All Pro features unlocked on this device</string>
     <string name="pro_card_free_title">Free Plan</string>
-    <string name="pro_card_free_desc">Unlimited basic tools • Pro trials left: %1$d/%2$d</string>
     <string name="pro_upgrade_button">Upgrade Pro</string>
     <string name="pro_debug_override">Debug: Simulate Pro Status</string>
-    <string name="pro_debug_reset_trial">Reset Trials</string>
     <string name="action_delete_permanent">Delete Permanently</string>
     <string name="action_cancel">Cancel</string>
     <string name="confirm_delete_title">Delete file permanently?</string>
