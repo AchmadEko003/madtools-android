@@ -11,20 +11,28 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.Draw
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.MergeType
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,8 +49,11 @@ fun FileActionBottomSheet(
     onDismiss: () -> Unit,
     onRunTool: (ToolId, LocalFileItem) -> Unit,
     onOpen: (LocalFileItem) -> Unit,
-    onShare: (LocalFileItem) -> Unit
+    onShare: (LocalFileItem) -> Unit,
+    onDelete: (LocalFileItem) -> Unit = {}
 ) {
+    var showConfirmDelete by remember { mutableStateOf(false) }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface
@@ -98,7 +109,43 @@ fun FileActionBottomSheet(
                 onDismiss()
                 onShare(file)
             }
+            SheetActionRow(
+                icon = Icons.Outlined.DeleteForever,
+                label = stringResource(R.string.action_delete_permanent),
+                tint = MaterialTheme.colorScheme.error,
+                textColor = MaterialTheme.colorScheme.error
+            ) {
+                showConfirmDelete = true
+            }
         }
+    }
+
+    if (showConfirmDelete) {
+        AlertDialog(
+            onDismissRequest = { showConfirmDelete = false },
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.confirm_delete_title)) },
+            text = { Text(stringResource(R.string.confirm_delete_message, file.name)) },
+            dismissButton = {
+                TextButton(onClick = { showConfirmDelete = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showConfirmDelete = false
+                        onDismiss()
+                        onDelete(file)
+                    }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_delete_permanent),
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+        )
     }
 }
 
@@ -106,6 +153,8 @@ fun FileActionBottomSheet(
 private fun SheetActionRow(
     icon: ImageVector,
     label: String,
+    tint: Color = MaterialTheme.colorScheme.primary,
+    textColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit
 ) {
     Row(
@@ -118,13 +167,14 @@ private fun SheetActionRow(
         Icon(
             imageVector = icon,
             contentDescription = label,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = tint,
             modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(16.dp))
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyLarge
+            style = MaterialTheme.typography.bodyLarge,
+            color = textColor
         )
     }
 }

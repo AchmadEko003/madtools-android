@@ -25,9 +25,11 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -55,7 +57,8 @@ import kotlin.math.roundToInt
 enum class DockTab {
     HOME,
     TOOLS,
-    FILES
+    FILES,
+    SETTINGS
 }
 
 private data class TabMeasure(val x: Float, val width: Float)
@@ -152,6 +155,13 @@ fun FloatingDock(
                             selected = selectedTab == DockTab.FILES,
                             onMeasured = { x, w -> tabMeasures[DockTab.FILES] = TabMeasure(x, w) },
                             onClick = { onTabSelected(DockTab.FILES) }
+                        )
+                        DockNavItem(
+                            icon = if (selectedTab == DockTab.SETTINGS) Icons.Filled.Settings else Icons.Outlined.Settings,
+                            contentDescription = stringResource(R.string.nav_settings),
+                            selected = selectedTab == DockTab.SETTINGS,
+                            onMeasured = { x, w -> tabMeasures[DockTab.SETTINGS] = TabMeasure(x, w) },
+                            onClick = { onTabSelected(DockTab.SETTINGS) }
                         )
                     }
                 }

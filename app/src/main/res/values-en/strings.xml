@@ -8,6 +8,7 @@
     <string name="nav_home">Home</string>
     <string name="nav_tools">Tools</string>
     <string name="nav_files">Files</string>
+    <string name="nav_settings">Settings</string>
 
     <!-- Home Screen -->
     <string name="home_start_title">Start Working</string>
@@ -171,4 +172,12 @@
     <string name="pro_upgrade_button">Upgrade Pro</string>
     <string name="pro_debug_override">Debug: Simulate Pro Status</string>
     <string name="pro_debug_reset_trial">Reset Trials</string>
+    <string name="action_delete_permanent">Delete Permanently</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="confirm_delete_title">Delete file permanently?</string>
+    <string name="confirm_delete_message">\"%1$s\" will be permanently deleted from this device and cannot be recovered.</string>
+    <string name="file_deleted_toast">File deleted</string>
+    <string name="file_delete_failed_toast">Failed to delete file</string>
+    <string name="files_view_grid">Grid View</string>
+    <string name="files_view_list">List View</string>
 </resources>

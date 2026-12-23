@@ -109,6 +109,25 @@ class FileRepository(private val context: Context) {
         _savedFiles.value = items.sortedByDescending { it.lastModifiedMillis }
     }
 
+    suspend fun deleteSavedFile(item: LocalFileItem): Boolean = withContext(Dispatchers.IO) {
+        var deleted = false
+        item.contentUri?.let { uri ->
+            val rows = runCatching { context.contentResolver.delete(uri, null, null) }.getOrDefault(0)
+            if (rows > 0) deleted = true
+        }
+        item.file?.let { f ->
+            if (f.exists() && f.delete()) deleted = true
+        }
+        if (!deleted) {
+            val publicCandidate = File(getPublicMadToolsDir(), item.name)
+            if (publicCandidate.exists() && publicCandidate.delete()) deleted = true
+            val fallbackCandidate = File(appFallbackOutputDir, item.name)
+            if (fallbackCandidate.exists() && fallbackCandidate.delete()) deleted = true
+        }
+        refreshSavedFiles()
+        deleted
+    }
+
     suspend fun importUriToCache(uri: Uri): PickedDocument? = withContext(Dispatchers.IO) {
         runCatching {
             val resolver = context.contentResolver

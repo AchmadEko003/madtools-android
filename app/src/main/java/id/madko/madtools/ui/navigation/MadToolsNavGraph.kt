@@ -48,6 +48,7 @@ import id.madko.madtools.ui.components.FloatingDock
 import id.madko.madtools.ui.components.ProPaywallSheet
 import id.madko.madtools.ui.screens.files.FilesScreen
 import id.madko.madtools.ui.screens.home.HomeScreen
+import id.madko.madtools.ui.screens.settings.SettingsScreen
 import id.madko.madtools.ui.screens.tools.ToolsScreen
 import id.madko.madtools.ui.screens.workspace.WorkspaceScreen
 import id.madko.madtools.ui.screens.workspace.WorkspaceViewModel
@@ -228,6 +229,10 @@ fun MadToolsNavGraph(
 
                         DockTab.FILES -> FilesScreen(
                             files = savedFiles,
+                            onFileClick = { file -> selectedFileForSheet = file }
+                        )
+
+                        DockTab.SETTINGS -> SettingsScreen(
                             settings = settings,
                             proState = proState,
                             isDebuggable = container.billingRepository.isDebuggable,
@@ -249,7 +254,6 @@ fun MadToolsNavGraph(
                             onDebugResetTrial = {
                                 scope.launch { container.billingRepository.resetFreeTrialsForDebug() }
                             },
-                            onFileClick = { file -> selectedFileForSheet = file },
                             onThemeChange = onThemeChange,
                             onLanguageChange = onLanguageChange,
                             onRamGuardToggle = onRamGuardToggle
@@ -355,6 +359,16 @@ fun MadToolsNavGraph(
                         context,
                         android.content.Intent.createChooser(intent, context.getString(R.string.action_share))
                     )
+                }
+            },
+            onDelete = { fileItem ->
+                scope.launch {
+                    val deleted = container.fileRepository.deleteSavedFile(fileItem)
+                    Toast.makeText(
+                        context,
+                        if (deleted) R.string.file_deleted_toast else R.string.file_delete_failed_toast,
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         )

@@ -8,6 +8,7 @@
     <string name="nav_home">Beranda</string>
     <string name="nav_tools">Alat</string>
     <string name="nav_files">File</string>
+    <string name="nav_settings">Pengaturan</string>
 
     <!-- Home Screen -->
     <string name="home_start_title">Mulai Bekerja</string>
@@ -171,4 +172,12 @@
     <string name="pro_upgrade_button">Upgrade Pro</string>
     <string name="pro_debug_override">Debug: Simulasi Status Pro</string>
     <string name="pro_debug_reset_trial">Reset Trial</string>
+    <string name="action_delete_permanent">Hapus Permanen</string>
+    <string name="action_cancel">Batal</string>
+    <string name="confirm_delete_title">Hapus file permanen?</string>
+    <string name="confirm_delete_message">\"%1$s\" akan dihapus secara permanen dari perangkat dan tidak dapat dipulihkan.</string>
+    <string name="file_deleted_toast">File dihapus</string>
+    <string name="file_delete_failed_toast">Gagal menghapus file</string>
+    <string name="files_view_grid">Tampilan Grid</string>
+    <string name="files_view_list">Tampilan List</string>
 </resources>
