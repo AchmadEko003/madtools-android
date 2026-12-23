@@ -229,7 +229,18 @@ fun MadToolsNavGraph(
 
                         DockTab.FILES -> FilesScreen(
                             files = savedFiles,
-                            onFileClick = { file -> selectedFileForSheet = file }
+                            previewRepository = container.previewRepository,
+                            onFileClick = { file -> selectedFileForSheet = file },
+                            onDeleteFiles = { items ->
+                                scope.launch {
+                                    val count = container.fileRepository.deleteSavedFiles(items)
+                                    Toast.makeText(
+                                        context,
+                                        context.getString(R.string.files_deleted_count_toast, count),
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                }
+                            }
                         )
 
                         DockTab.SETTINGS -> SettingsScreen(

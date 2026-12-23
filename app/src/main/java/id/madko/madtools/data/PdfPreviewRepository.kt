@@ -1,10 +1,13 @@
 package id.madko.madtools.data
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
+import id.madko.madtools.model.LocalFileItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -112,6 +115,96 @@ class PdfPreviewRepository {
         if (cropped !== src) src.recycle()
         return cropped
     }
+
+    suspend fun renderLocalItemThumbnail(
+        context: Context,
+        item: LocalFileItem,
+        targetWidthPx: Int = 360
+    ): Bitmap? = withContext(Dispatchers.IO) {
+        val isPdf = item.mimeType.equals("application/pdf", ignoreCase = true) ||
+            item.name.endsWith(".pdf", ignoreCase = true)
+        val isImage = item.mimeType.startsWith("image/", ignoreCase = true) ||
+            item.name.endsWith(".png", ignoreCase = true) ||
+            item.name.endsWith(".jpg", ignoreCase = true) ||
+            item.name.endsWith(".jpeg", ignoreCase = true) ||
+            item.name.endsWith(".webp", ignoreCase = true)
+
+        if (!isPdf && !isImage) return@withContext null
+
+        val key = "item_${item.id}_${item.lastModifiedMillis}_$targetWidthPx"
+        memoryCache.get(key)?.let { cached ->
+            if (!cached.isRecycled) return@withContext cached
+        }
+
+        renderMutex.withLock {
+            memoryCache.get(key)?.let { cached ->
+                if (!cached.isRecycled) return@withLock cached
+            }
+
+            val bmp = if (isPdf) {
+                runCatching {
+                    val pfd = item.file?.let {
+                        ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY)
+                    } ?: item.contentUri?.let { uri ->
+                        context.contentResolver.openFileDescriptor(uri, "r")
+                    } ?: return@runCatching null
+
+                    pfd.use { fd ->
+                        PdfRenderer(fd).use { renderer ->
+                            if (renderer.pageCount <= 0) return@use null
+                            renderer.openPage(0).use { page ->
+                                val aspect = page.height.toFloat() / max(1, page.width).toFloat()
+                                val width = targetWidthPx.coerceIn(120, 720)
+                                val height = max(1, (width * aspect).roundToInt())
+                                val raw = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                                raw.eraseColor(Color.WHITE)
+                                page.render(raw, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                trimWhiteMargins(raw)
+                            }
+                        }
+                    }
+                }.getOrNull()
+            } else {
+                decodeSampledItemImage(context, item, targetWidthPx.coerceIn(120, 720))
+            }
+
+            if (bmp != null && !bmp.isRecycled) {
+                memoryCache.put(key, bmp)
+            }
+            bmp
+        }
+    }
+
+    private fun decodeSampledItemImage(
+        context: Context,
+        item: LocalFileItem,
+        targetWidthPx: Int
+    ): Bitmap? = runCatching {
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        val openedBounds = item.file?.let { f ->
+            BitmapFactory.decodeFile(f.absolutePath, boundsOpts)
+            true
+        } ?: item.contentUri?.let { uri ->
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, boundsOpts)
+            }
+            true
+        } ?: false
+        if (!openedBounds || boundsOpts.outWidth <= 0) return@runCatching null
+
+        var sample = 1
+        while (boundsOpts.outWidth / sample > targetWidthPx * 2) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        item.file?.let { f ->
+            BitmapFactory.decodeFile(f.absolutePath, decodeOpts)
+        } ?: item.contentUri?.let { uri ->
+            context.contentResolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            }
+        }
+    }.getOrNull()
 
     fun clearCache() {
         memoryCache.evictAll()

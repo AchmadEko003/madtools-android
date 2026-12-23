@@ -41,6 +41,8 @@ class ToolCatalogTest {
         assertFalse(ToolCatalog.requiresPro(ToolId.UNLOCK_PDF, ToolOptions()))
         assertFalse(ToolCatalog.requiresPro(ToolId.REPAIR_PDF, ToolOptions()))
         assertTrue(ToolCatalog.requiresPro(ToolId.PDF_TO_WORD, ToolOptions()))
+        assertTrue(ToolCatalog.requiresPro(ToolId.PDF_TO_EXCEL, ToolOptions()))
+        assertTrue(ToolCatalog.requiresPro(ToolId.EXCEL_TO_PDF, ToolOptions()))
         assertTrue(ToolCatalog.requiresPro(ToolId.REDACT_PDF, ToolOptions()))
         assertTrue(ToolCatalog.requiresPro(ToolId.EDIT_TEXT, ToolOptions()))
         assertTrue(ToolCatalog.requiresPro(ToolId.REPLACE_IMAGE, ToolOptions()))

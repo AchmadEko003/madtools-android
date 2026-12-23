@@ -148,7 +148,7 @@
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Terhubung ke akun Google Play</string>
     <string name="pro_trial_remaining">Sisa coba gratis fitur Pro: %1$d dari %2$d</string>
-    <string name="pro_perk_word">Konversi Word ke PDF &amp; PDF ke Word tanpa batas</string>
+    <string name="pro_perk_word">Konversi Word &amp; Excel ↔ PDF tanpa batas</string>
     <string name="pro_perk_edit_sign">Edit Teks OCR, Redact &amp; Formulir PDF</string>
     <string name="pro_perk_security_images">PDF ke Gambar, Ekstrak &amp; Ganti Gambar Tertanam</string>
     <string name="pro_perk_offline">Tetap 100% offline di perangkat tanpa unggah file</string>
@@ -180,4 +180,10 @@
     <string name="file_delete_failed_toast">Gagal menghapus file</string>
     <string name="files_view_grid">Tampilan Grid</string>
     <string name="files_view_list">Tampilan List</string>
+    <string name="files_select_mode">Pilih File</string>
+    <string name="files_select_all">Pilih Semua</string>
+    <string name="files_selected_count">%1$d dipilih</string>
+    <string name="confirm_delete_multiple_title">Hapus %1$d file permanen?</string>
+    <string name="confirm_delete_multiple_message">%1$d file yang dipilih akan dihapus secara permanen dari perangkat dan tidak dapat dipulihkan.</string>
+    <string name="files_deleted_count_toast">%1$d file dihapus</string>
 </resources>

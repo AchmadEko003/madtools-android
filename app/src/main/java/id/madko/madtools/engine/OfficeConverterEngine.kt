@@ -10,6 +10,9 @@ import com.tom_roush.pdfbox.text.PDFTextStripper
 import id.madko.madtools.engine.docx.DocxParser
 import id.madko.madtools.engine.docx.DocxToPdfRenderer
 import id.madko.madtools.engine.docx.PdfToDocxConverter
+import id.madko.madtools.engine.xlsx.PdfToXlsxConverter
+import id.madko.madtools.engine.xlsx.XlsxParser
+import id.madko.madtools.engine.xlsx.XlsxToPdfRenderer
 import org.jsoup.Jsoup
 import org.jsoup.parser.Parser
 import java.io.File
@@ -45,18 +48,12 @@ class OfficeConverterEngine(
     }
 
     fun pdfToExcel(pdfFile: File, outputXlsx: File): Int {
-        val pages = extractPdfPageTexts(pdfFile)
-        val rows = pages.flatMap { it.lines() }
-            .filter { it.isNotBlank() }
-            .map { line -> line.split(Regex("\\s{2,}|\\t")).map { it.trim() } }
-        writeXlsxFromRows(rows.ifEmpty { listOf(listOf("(Empty PDF)")) }, outputXlsx)
-        return rows.size
+        return PdfToXlsxConverter().convert(pdfFile, outputXlsx)
     }
 
     fun excelToPdf(xlsxFile: File, outputPdf: File) {
-        val rows = readXlsxRows(xlsxFile)
-        val lines = rows.map { it.joinToString("  |  ") }
-        writeLinesToPdf(lines, outputPdf)
+        val workbook = XlsxParser().parse(xlsxFile)
+        XlsxToPdfRenderer().render(workbook, outputPdf, context)
     }
 
     fun excelToMarkdown(xlsxFile: File): String {

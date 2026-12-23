@@ -185,6 +185,29 @@ class DocxParser {
     }
 
     fun parse(docxFile: File): DocxDocument {
+        if (!docxFile.exists() || docxFile.length() < 4L) {
+            throw IllegalArgumentException("File Word kosong atau rusak.")
+        }
+        val head = docxFile.inputStream().use { ins ->
+            val buf = ByteArray(8)
+            val n = ins.read(buf)
+            if (n > 0) buf.copyOf(n) else ByteArray(0)
+        }
+        if (head.size >= 4 &&
+            (head[0].toInt() and 0xFF) == 0xD0 &&
+            (head[1].toInt() and 0xFF) == 0xCF &&
+            (head[2].toInt() and 0xFF) == 0x11 &&
+            (head[3].toInt() and 0xFF) == 0xE0
+        ) {
+            val isEncrypted = id.madko.madtools.engine.xlsx.XlsLegacyParser().isEncryptedOle2(docxFile)
+            throw IllegalArgumentException(
+                if (isEncrypted) {
+                    "File Word ini diproteksi password/enkripsi. Hapus password di Word terlebih dahulu sebelum konversi."
+                } else {
+                    "File Word lama (.doc) belum didukung. Simpan ulang sebagai .docx terlebih dahulu."
+                }
+            )
+        }
         ZipFile(docxFile).use { zip ->
             val docEntry = zip.getEntry("word/document.xml")
                 ?: return DocxDocument()

@@ -125,7 +125,8 @@ object ToolCatalog {
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
     private val excelMime = listOf(
-        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.ms-excel"
     )
     private val pptMime = listOf(
         "application/vnd.openxmlformats-officedocument.presentationml.presentation"
@@ -307,7 +308,7 @@ object ToolCatalog {
             descRes = R.string.tool_pdf_to_excel_desc,
             icon = Icons.Outlined.TableChart,
             acceptedMimeTypes = pdfOnly,
-            isHidden = true
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.EXCEL_TO_PDF,
@@ -317,7 +318,7 @@ object ToolCatalog {
             descRes = R.string.tool_excel_to_pdf_desc,
             icon = Icons.Outlined.TableChart,
             acceptedMimeTypes = excelMime,
-            isHidden = true
+            isPro = true
         ),
         ToolDefinition(
             id = ToolId.PDF_TO_PPT,

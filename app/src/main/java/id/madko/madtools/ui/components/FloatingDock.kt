@@ -149,6 +149,24 @@ fun FloatingDock(
                             onMeasured = { x, w -> tabMeasures[DockTab.TOOLS] = TabMeasure(x, w) },
                             onClick = { onTabSelected(DockTab.TOOLS) }
                         )
+
+                        Box(
+                            modifier = Modifier
+                                .padding(horizontal = 2.dp)
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.onBackground)
+                                .clickable(onClick = onFabClick),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Add,
+                                contentDescription = stringResource(R.string.action_pick_file),
+                                tint = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+
                         DockNavItem(
                             icon = if (selectedTab == DockTab.FILES) Icons.Filled.Folder else Icons.Outlined.Folder,
                             contentDescription = stringResource(R.string.nav_files),
@@ -164,24 +182,6 @@ fun FloatingDock(
                             onClick = { onTabSelected(DockTab.SETTINGS) }
                         )
                     }
-                }
-
-                Spacer(modifier = Modifier.width(6.dp))
-
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onBackground)
-                        .clickable(onClick = onFabClick),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = stringResource(R.string.action_pick_file),
-                        tint = MaterialTheme.colorScheme.surface,
-                        modifier = Modifier.size(21.dp)
-                    )
                 }
             }
         }

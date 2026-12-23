@@ -148,7 +148,7 @@
     <string name="pro_title">MadTools Pro</string>
     <string name="pro_subtitle">100% Offline • Linked to your Google Play account</string>
     <string name="pro_trial_remaining">Free Pro trials remaining: %1$d of %2$d</string>
-    <string name="pro_perk_word">Unlimited Word to PDF &amp; PDF to Word conversion</string>
+    <string name="pro_perk_word">Unlimited Word &amp; Excel ↔ PDF conversion</string>
     <string name="pro_perk_edit_sign">OCR Text Editor, Redact &amp; PDF Forms</string>
     <string name="pro_perk_security_images">PDF to Images, Extract &amp; Replace Embedded Images</string>
     <string name="pro_perk_offline">100% on-device offline processing, zero uploads</string>
@@ -180,4 +180,10 @@
     <string name="file_delete_failed_toast">Failed to delete file</string>
     <string name="files_view_grid">Grid View</string>
     <string name="files_view_list">List View</string>
+    <string name="files_select_mode">Select Files</string>
+    <string name="files_select_all">Select All</string>
+    <string name="files_selected_count">%1$d selected</string>
+    <string name="confirm_delete_multiple_title">Delete %1$d files permanently?</string>
+    <string name="confirm_delete_multiple_message">%1$d selected files will be permanently deleted from this device and cannot be recovered.</string>
+    <string name="files_deleted_count_toast">%1$d files deleted</string>
 </resources>

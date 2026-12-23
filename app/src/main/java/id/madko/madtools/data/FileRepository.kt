@@ -1,8 +1,10 @@
 package id.madko.madtools.data
 
+import android.content.ComponentName
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.pdf.PdfRenderer
 import android.net.Uri
 import android.os.Build
@@ -110,6 +112,21 @@ class FileRepository(private val context: Context) {
     }
 
     suspend fun deleteSavedFile(item: LocalFileItem): Boolean = withContext(Dispatchers.IO) {
+        val deleted = deleteSingleSavedFile(item)
+        refreshSavedFiles()
+        deleted
+    }
+
+    suspend fun deleteSavedFiles(items: List<LocalFileItem>): Int = withContext(Dispatchers.IO) {
+        var count = 0
+        for (item in items) {
+            if (deleteSingleSavedFile(item)) count++
+        }
+        refreshSavedFiles()
+        count
+    }
+
+    private fun deleteSingleSavedFile(item: LocalFileItem): Boolean {
         var deleted = false
         item.contentUri?.let { uri ->
             val rows = runCatching { context.contentResolver.delete(uri, null, null) }.getOrDefault(0)
@@ -124,8 +141,7 @@ class FileRepository(private val context: Context) {
             val fallbackCandidate = File(appFallbackOutputDir, item.name)
             if (fallbackCandidate.exists() && fallbackCandidate.delete()) deleted = true
         }
-        refreshSavedFiles()
-        deleted
+        return deleted
     }
 
     suspend fun importUriToCache(uri: Uri): PickedDocument? = withContext(Dispatchers.IO) {
@@ -234,17 +250,32 @@ class FileRepository(private val context: Context) {
 
     fun buildOpenIntent(item: LocalFileItem): Intent? {
         val uri = item.file?.let { getShareUri(it) } ?: item.contentUri ?: return null
-        return Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, item.mimeType)
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
+        return buildExternalOpenIntent(uri, item.mimeType)
     }
 
     fun buildOpenFileIntent(file: File, mimeType: String = guessMimeType(file.name)): Intent {
         val uri = getShareUri(file)
-        return Intent(Intent.ACTION_VIEW).apply {
+        return buildExternalOpenIntent(uri, mimeType)
+    }
+
+    private fun buildExternalOpenIntent(uri: Uri, mimeType: String): Intent {
+        val baseIntent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, mimeType)
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val externalHandlers = context.packageManager
+            .queryIntentActivities(baseIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.packageName != context.packageName }
+
+        if (externalHandlers.size == 1) {
+            return baseIntent.setPackage(externalHandlers.first().activityInfo.packageName)
+        }
+        return Intent.createChooser(baseIntent, null).apply {
+            putExtra(
+                Intent.EXTRA_EXCLUDE_COMPONENTS,
+                arrayOf(ComponentName(context.packageName, "${context.packageName}.MainActivity"))
+            )
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
     }
 
