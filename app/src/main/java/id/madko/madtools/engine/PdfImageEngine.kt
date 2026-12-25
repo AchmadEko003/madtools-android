@@ -85,7 +85,7 @@ class PdfImageEngine {
         tempDir: File
     ): Int {
         var extracted = 0
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             ZipOutputStream(FileOutputStream(outputZip)).use { zos ->
                 for (pageIdx in 0 until doc.numberOfPages) {
                     val resources = doc.getPage(pageIdx).resources ?: continue
@@ -127,7 +127,7 @@ class PdfImageEngine {
         thumbMaxPx: Int = 240
     ): List<EmbeddedPdfImage> {
         val result = mutableListOf<EmbeddedPdfImage>()
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             if (pageIndex !in 0 until doc.numberOfPages) return emptyList()
             val page = doc.getPage(pageIndex)
             val resources = page.resources ?: return emptyList()
@@ -141,7 +141,9 @@ class PdfImageEngine {
                         if (scale < 1f) {
                             val tw = (bmp.width * scale).toInt().coerceAtLeast(1)
                             val th = (bmp.height * scale).toInt().coerceAtLeast(1)
-                            Bitmap.createScaledBitmap(bmp, tw, th, true)
+                            val scaled = Bitmap.createScaledBitmap(bmp, tw, th, true)
+                            if (scaled !== bmp) bmp.recycle()
+                            scaled
                         } else {
                             bmp
                         }
@@ -172,7 +174,7 @@ class PdfImageEngine {
         }
         var replacedCount = 0
         val byPage = replacements.entries.groupBy { it.key.pageIndex }
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             for ((pageIndex, entries) in byPage) {
                 if (pageIndex !in 0 until doc.numberOfPages) continue
                 val page = doc.getPage(pageIndex)
@@ -206,7 +208,7 @@ class PdfImageEngine {
             ?: throw IllegalArgumentException("Could not decode replacement image")
 
         var replaced = false
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             val pageIdx = targetPageIndex.coerceIn(0, doc.numberOfPages - 1)
             val page = doc.getPage(pageIdx)
             val resources = page.resources

@@ -33,7 +33,7 @@ class PdfOrganizerEngine {
         outputFile: File,
         tempDir: File
     ): String {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val total = doc.numberOfPages
             if (!asZip) {
                 val pagesToKeep = if (selectedPages.isNotEmpty()) selectedPages else (0 until total).toList()
@@ -49,24 +49,30 @@ class PdfOrganizerEngine {
             val splitter = Splitter()
             splitter.setSplitAtPage(everyNPages.coerceAtLeast(1))
             val parts = splitter.split(doc)
-            ZipOutputStream(FileOutputStream(outputFile)).use { zos ->
-                parts.forEachIndexed { index, partDoc ->
-                    partDoc.use { p ->
+            try {
+                ZipOutputStream(FileOutputStream(outputFile)).use { zos ->
+                    parts.forEachIndexed { index, partDoc ->
                         val tempPart = File(tempDir, "part_${index + 1}.pdf")
-                        p.save(tempPart)
-                        zos.putNextEntry(ZipEntry("part_${index + 1}.pdf"))
-                        tempPart.inputStream().use { it.copyTo(zos) }
-                        zos.closeEntry()
-                        tempPart.delete()
+                        try {
+                            partDoc.save(tempPart)
+                            zos.putNextEntry(ZipEntry("part_${index + 1}.pdf"))
+                            tempPart.inputStream().use { it.copyTo(zos) }
+                            zos.closeEntry()
+                        } finally {
+                            tempPart.delete()
+                            runCatching { partDoc.close() }
+                        }
                     }
                 }
+            } finally {
+                parts.forEach { runCatching { it.close() } }
             }
             return "Split into ${parts.size} PDFs inside ZIP"
         }
     }
 
     fun deletePages(inputFile: File, pagesToDelete: Set<Int>, outputFile: File): Int {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val total = doc.numberOfPages
             val keep = (0 until total).filter { it !in pagesToDelete }
             require(keep.isNotEmpty()) { "Cannot delete all pages from PDF" }
@@ -79,7 +85,7 @@ class PdfOrganizerEngine {
     }
 
     fun extractPages(inputFile: File, pagesToExtract: List<Int>, outputFile: File): Int {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val total = doc.numberOfPages
             val targets = pagesToExtract.filter { it in 0 until total }.distinct()
             require(targets.isNotEmpty()) { "Select at least one page to extract" }
@@ -92,7 +98,7 @@ class PdfOrganizerEngine {
     }
 
     fun reorderPages(inputFile: File, newOrder: List<Int>, outputFile: File) {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val total = doc.numberOfPages
             val order = if (newOrder.isNotEmpty()) {
                 newOrder.filter { it in 0 until total }
@@ -107,7 +113,7 @@ class PdfOrganizerEngine {
     }
 
     fun rotatePdf(inputFile: File, rotations: Map<Int, Int>, outputFile: File) {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             for (i in 0 until doc.numberOfPages) {
                 val delta = rotations[i] ?: 0
                 if (delta != 0) {
@@ -125,7 +131,7 @@ class PdfOrganizerEngine {
         startNumber: Int,
         outputFile: File
     ) {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val font = PDType1Font.HELVETICA
             val fontSize = 11f
             for (i in 0 until doc.numberOfPages) {
@@ -159,7 +165,7 @@ class PdfOrganizerEngine {
     }
 
     fun applyPageLayout(inputFile: File, mode: LayoutMode, outputFile: File) {
-        PDDocument.load(inputFile).use { srcDoc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { srcDoc ->
             when (mode) {
                 LayoutMode.CROP_MARGINS -> {
                     for (i in 0 until srcDoc.numberOfPages) {

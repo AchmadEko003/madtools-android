@@ -28,6 +28,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -81,6 +82,7 @@ fun MadToolsNavGraph(
 
     val pagerState = rememberPagerState(initialPage = 0, pageCount = { DockTab.entries.size })
     val context = LocalContext.current
+    val appContext = remember(context) { context.applicationContext }
     val scope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
@@ -252,7 +254,7 @@ fun MadToolsNavGraph(
                                 container.billingRepository.restorePurchases { active ->
                                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                                         Toast.makeText(
-                                            context,
+                                            appContext,
                                             if (active) R.string.pro_restored_active else R.string.pro_restored_none,
                                             Toast.LENGTH_SHORT
                                         ).show()
@@ -275,19 +277,22 @@ fun MadToolsNavGraph(
                 arguments = listOf(navArgument("toolId") { type = NavType.StringType })
             ) { entry ->
                 val toolId = ToolId.fromRouteKey(entry.arguments?.getString("toolId")) ?: ToolId.COMPRESS_PDF
-                val vm = remember(toolId) {
-                    WorkspaceViewModel(
+                val vm: WorkspaceViewModel = viewModel(
+                    viewModelStoreOwner = entry,
+                    key = "workspace_${toolId.routeKey}",
+                    factory = WorkspaceViewModel.factory(
                         toolId = toolId,
                         fileRepository = container.fileRepository,
                         settingsRepository = container.settingsRepository,
                         billingRepository = container.billingRepository,
                         previewRepository = container.previewRepository,
                         toolProcessor = container.toolProcessor
-                    ).also { viewModel ->
-                        if (preloadedDocs.isNotEmpty()) {
-                            viewModel.setDocuments(preloadedDocs)
-                            preloadedDocs = emptyList()
-                        }
+                    )
+                )
+                LaunchedEffect(vm, preloadedDocs) {
+                    if (preloadedDocs.isNotEmpty()) {
+                        vm.setDocuments(preloadedDocs)
+                        preloadedDocs = emptyList()
                     }
                 }
                 WorkspaceScreen(
@@ -302,7 +307,7 @@ fun MadToolsNavGraph(
                         container.billingRepository.restorePurchases { active ->
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
                                 Toast.makeText(
-                                    context,
+                                    appContext,
                                     if (active) R.string.pro_restored_active else R.string.pro_restored_none,
                                     Toast.LENGTH_SHORT
                                 ).show()
@@ -393,7 +398,7 @@ fun MadToolsNavGraph(
                 container.billingRepository.restorePurchases { active ->
                     android.os.Handler(android.os.Looper.getMainLooper()).post {
                         Toast.makeText(
-                            context,
+                            appContext,
                             if (active) R.string.pro_restored_active else R.string.pro_restored_none,
                             Toast.LENGTH_SHORT
                         ).show()

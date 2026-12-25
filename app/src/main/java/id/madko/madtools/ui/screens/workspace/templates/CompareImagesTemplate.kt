@@ -1,5 +1,6 @@
 package id.madko.madtools.ui.screens.workspace.templates
 
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,7 +51,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +76,7 @@ import id.madko.madtools.model.ToolId
 import id.madko.madtools.ui.components.PdfPageBar
 import id.madko.madtools.ui.components.PdfPageThumbnail
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
@@ -234,6 +238,7 @@ fun CompareImagesTemplate(
                 }
             } else if (toolId == ToolId.REPLACE_IMAGE) {
                 val context = LocalContext.current
+                val scope = rememberCoroutineScope()
                 val pdfIdx = files.indexOfFirst { it.cachedFile.extension.equals("pdf", true) }
                 val pdfDoc = if (pdfIdx >= 0) files[pdfIdx] else files.firstOrNull()
                 val maxPages = (pdfDoc?.pageCount ?: 1).coerceAtLeast(1)
@@ -244,18 +249,25 @@ fun CompareImagesTemplate(
                     contract = ActivityResultContracts.OpenDocument()
                 ) { uri ->
                     if (uri != null) {
-                        val destDir = File(context.cacheDir, "madtools_work").apply { mkdirs() }
-                        val destFile = File(destDir, "repl_p${pageIdx}_i${selectedIdx}_${System.currentTimeMillis()}.img")
-                        val copied = runCatching {
-                            context.contentResolver.openInputStream(uri)?.use { input ->
-                                FileOutputStream(destFile).use { output -> input.copyTo(output) }
+                        val targetPage = pageIdx
+                        val targetIdx = selectedIdx
+                        scope.launch {
+                            val copiedPath = withContext(Dispatchers.IO) {
+                                val destDir = File(context.cacheDir, "madtools_work").apply { mkdirs() }
+                                val destFile = File(destDir, "repl_p${targetPage}_i${targetIdx}_${System.currentTimeMillis()}.img")
+                                val copied = runCatching {
+                                    context.contentResolver.openInputStream(uri)?.use { input ->
+                                        FileOutputStream(destFile).use { output -> input.copyTo(output) }
+                                    }
+                                    destFile.exists() && destFile.length() > 0L
+                                }.getOrDefault(false)
+                                if (copied) destFile.absolutePath else null
                             }
-                            destFile.exists() && destFile.length() > 0L
-                        }.getOrDefault(false)
-                        if (copied) {
-                            val key = ImageReplacementKey(pageIdx, selectedIdx)
-                            onUpdateOptions { opt ->
-                                opt.copy(imageReplacements = opt.imageReplacements + (key to destFile.absolutePath))
+                            if (copiedPath != null) {
+                                val key = ImageReplacementKey(targetPage, targetIdx)
+                                onUpdateOptions { opt ->
+                                    opt.copy(imageReplacements = opt.imageReplacements + (key to copiedPath))
+                                }
                             }
                         }
                     }
@@ -386,14 +398,12 @@ fun CompareImagesTemplate(
                                     val replacementPath = options.imageReplacements[key]
                                     val isReplaced = replacementPath != null
                                     val isSelected = selectedIdx == item.index
-                                    val replacementThumb = remember(replacementPath) {
-                                        replacementPath?.let { path ->
-                                            runCatching {
-                                                BitmapFactory.decodeFile(
-                                                    path,
-                                                    BitmapFactory.Options().apply { inSampleSize = 4 }
-                                                )
-                                            }.getOrNull()
+                                    val replacementThumb by produceState<Bitmap?>(
+                                        initialValue = null,
+                                        key1 = replacementPath
+                                    ) {
+                                        value = replacementPath?.let { path ->
+                                            decodeSampledFileBitmap(path, maxDim = 320)
                                         }
                                     }
 
@@ -511,14 +521,12 @@ fun CompareImagesTemplate(
                         if (activeItem != null) {
                             val activeKey = ImageReplacementKey(pageIdx, activeItem.index)
                             val activeReplPath = options.imageReplacements[activeKey]
-                            val afterBitmap = remember(activeReplPath) {
-                                activeReplPath?.let { path ->
-                                    runCatching {
-                                        BitmapFactory.decodeFile(
-                                            path,
-                                            BitmapFactory.Options().apply { inSampleSize = 2 }
-                                        )
-                                    }.getOrNull()
+                            val afterBitmap by produceState<Bitmap?>(
+                                initialValue = null,
+                                key1 = activeReplPath
+                            ) {
+                                value = activeReplPath?.let { path ->
+                                    decodeSampledFileBitmap(path, maxDim = 720)
                                 }
                             }
                             ModalBottomSheet(
@@ -598,9 +606,10 @@ fun CompareImagesTemplate(
                                                     .fillMaxWidth()
                                                     .height(160.dp)
                                             ) {
-                                                if (afterBitmap != null) {
+                                                val afterBmp = afterBitmap
+                                                if (afterBmp != null && !afterBmp.isRecycled) {
                                                     Image(
-                                                        bitmap = afterBitmap.asImageBitmap(),
+                                                        bitmap = afterBmp.asImageBitmap(),
                                                         contentDescription = "Sesudah",
                                                         contentScale = ContentScale.Fit,
                                                         modifier = Modifier
@@ -697,3 +706,18 @@ fun CompareImagesTemplate(
         }
     }
 }
+
+private suspend fun decodeSampledFileBitmap(path: String, maxDim: Int): Bitmap? =
+    withContext(Dispatchers.IO) {
+        runCatching {
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeFile(path, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            var sample = 1
+            while (bounds.outWidth / sample > maxDim || bounds.outHeight / sample > maxDim) {
+                sample *= 2
+            }
+            val decode = BitmapFactory.Options().apply { inSampleSize = sample }
+            BitmapFactory.decodeFile(path, decode)
+        }.getOrNull()
+    }

@@ -45,7 +45,7 @@ class PdfEditFormEngine {
         outputFile: File
     ) {
         val cleanSig = removeWhiteBackground(signatureBitmap)
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val maxIdx = (doc.numberOfPages - 1).coerceAtLeast(0)
             val targetIndices = when (signPageScope) {
                 SignPageScope.CURRENT_PAGE -> listOf(pageIndex.coerceIn(0, maxIdx))
@@ -105,7 +105,7 @@ class PdfEditFormEngine {
         val label = text.ifBlank { "CONFIDENTIAL" }
         val rad = (-rotationDegrees.toDouble() * PI / 180.0).toFloat()
         val safeScale = scale.coerceIn(0.3f, 2.5f)
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val font = PDType1Font.HELVETICA_BOLD
             val fontSize = 46f * safeScale
             val gs = PDExtendedGraphicsState().apply {
@@ -169,7 +169,7 @@ class PdfEditFormEngine {
         box: NormalizedBox,
         outputFile: File
     ) {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val idx = pageIndex.coerceIn(0, doc.numberOfPages - 1)
             val page = doc.getPage(idx)
             val mediaBox = page.mediaBox ?: PDRectangle.A4
@@ -204,6 +204,11 @@ class PdfEditFormEngine {
     }
 
     private fun stripTextInRect(doc: PDDocument, page: PDPage, redactRect: PDRectangle) {
+        stripTextInRects(doc, page, listOf(redactRect))
+    }
+
+    private fun stripTextInRects(doc: PDDocument, page: PDPage, redactRects: List<PDRectangle>) {
+        if (redactRects.isEmpty()) return
         val parser = PDFStreamParser(page)
         parser.parse()
         val tokens = parser.tokens ?: return
@@ -240,9 +245,11 @@ class PdfEditFormEngine {
             val xEnd = x + width.coerceAtLeast(1f)
             val yMin = y - height * 0.25f
             val yMax = y + height * 0.85f
-            val horiz = xEnd > redactRect.lowerLeftX && x < redactRect.upperRightX
-            val vert = yMax > redactRect.lowerLeftY && yMin < redactRect.upperRightY
-            return horiz && vert
+            return redactRects.any { r ->
+                val horiz = xEnd > r.lowerLeftX && x < r.upperRightX
+                val vert = yMax > r.lowerLeftY && yMin < r.upperRightY
+                horiz && vert
+            }
         }
 
         fun splitCosStringForRedaction(
@@ -491,42 +498,51 @@ class PdfEditFormEngine {
                         val imgW = (maxX - minX).coerceAtLeast(0.01f)
                         val imgH = (maxY - minY).coerceAtLeast(0.01f)
                         val imgRect = PDRectangle(minX, minY, imgW, imgH)
-                        val fullyContained = imgRect.lowerLeftX >= redactRect.lowerLeftX - 1f &&
-                            imgRect.upperRightX <= redactRect.upperRightX + 1f &&
-                            imgRect.lowerLeftY >= redactRect.lowerLeftY - 1f &&
-                            imgRect.upperRightY <= redactRect.upperRightY + 1f
+                        val fullyContained = redactRects.any { r ->
+                            imgRect.lowerLeftX >= r.lowerLeftX - 1f &&
+                                imgRect.upperRightX <= r.upperRightX + 1f &&
+                                imgRect.lowerLeftY >= r.lowerLeftY - 1f &&
+                                imgRect.upperRightY <= r.upperRightY + 1f
+                        }
+                        val overlapping = if (fullyContained) emptyList() else redactRects.filter { rectsOverlap(imgRect, it) }
                         if (fullyContained) {
-                            // Image is completely inside the redaction box: remove it entirely
-                        } else if (rectsOverlap(imgRect, redactRect)) {
+                            // Image is completely inside a redaction box: remove it entirely
+                        } else if (overlapping.isNotEmpty()) {
                             // Image only partially overlaps (e.g. full-page scanned image):
-                            // permanently overwrite only the pixels inside the redaction box with white
+                            // permanently overwrite only the pixels inside all overlapping redaction boxes with white
                             val replacedName = runCatching {
                                 val src = xObj.image ?: return@runCatching null
                                 val mutable = src.copy(Bitmap.Config.ARGB_8888, true)
-                                val leftPx = (((redactRect.lowerLeftX - minX) / imgW) * mutable.width)
-                                    .toInt().coerceIn(0, mutable.width)
-                                val rightPx = (((redactRect.upperRightX - minX) / imgW) * mutable.width)
-                                    .toInt().coerceIn(0, mutable.width)
-                                val topPx = (((maxY - redactRect.upperRightY) / imgH) * mutable.height)
-                                    .toInt().coerceIn(0, mutable.height)
-                                val bottomPx = (((maxY - redactRect.lowerLeftY) / imgH) * mutable.height)
-                                    .toInt().coerceIn(0, mutable.height)
-                                if (rightPx > leftPx && bottomPx > topPx) {
+                                src.recycle()
+                                val newImg = try {
                                     val canvas = Canvas(mutable)
                                     val erasePaint = Paint().apply {
                                         color = Color.WHITE
                                         style = Paint.Style.FILL
                                     }
-                                    canvas.drawRect(
-                                        leftPx.toFloat(),
-                                        topPx.toFloat(),
-                                        rightPx.toFloat(),
-                                        bottomPx.toFloat(),
-                                        erasePaint
-                                    )
+                                    for (r in overlapping) {
+                                        val leftPx = (((r.lowerLeftX - minX) / imgW) * mutable.width)
+                                            .toInt().coerceIn(0, mutable.width)
+                                        val rightPx = (((r.upperRightX - minX) / imgW) * mutable.width)
+                                            .toInt().coerceIn(0, mutable.width)
+                                        val topPx = (((maxY - r.upperRightY) / imgH) * mutable.height)
+                                            .toInt().coerceIn(0, mutable.height)
+                                        val bottomPx = (((maxY - r.lowerLeftY) / imgH) * mutable.height)
+                                            .toInt().coerceIn(0, mutable.height)
+                                        if (rightPx > leftPx && bottomPx > topPx) {
+                                            canvas.drawRect(
+                                                leftPx.toFloat(),
+                                                topPx.toFloat(),
+                                                rightPx.toFloat(),
+                                                bottomPx.toFloat(),
+                                                erasePaint
+                                            )
+                                        }
+                                    }
+                                    LosslessFactory.createFromImage(doc, mutable)
+                                } finally {
+                                    if (!mutable.isRecycled) mutable.recycle()
                                 }
-                                val newImg = LosslessFactory.createFromImage(doc, mutable)
-                                mutable.recycle()
                                 val newName = COSName.getPDFName("RedactedImg${redactedImgCounter++}")
                                 page.resources.put(newName, newImg)
                                 newName
@@ -563,7 +579,7 @@ class PdfEditFormEngine {
     }
 
     fun readFormFields(inputFile: File): Map<String, String> {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val acroForm = doc.documentCatalog.acroForm ?: return emptyMap()
             val fields = linkedMapOf<String, String>()
             for (field in acroForm.fieldTree) {
@@ -583,7 +599,7 @@ class PdfEditFormEngine {
         outputFile: File
     ): Int {
         var updated = 0
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val acroForm = doc.documentCatalog.acroForm
             if (acroForm != null) {
                 // Ensure /Helv exists and viewers regenerate appearances for filled values
@@ -632,7 +648,7 @@ class PdfEditFormEngine {
         outputFile: File
     ) {
         val cleanName = fieldName.ifBlank { "field_${System.currentTimeMillis() % 1000}" }
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val catalog = doc.documentCatalog
             val acroForm = catalog.acroForm ?: PDAcroForm(doc).also { catalog.acroForm = it }
 
@@ -711,7 +727,7 @@ class PdfEditFormEngine {
     ): List<OcrTextLine> {
         if (lines.isEmpty()) return lines
         return runCatching {
-            PDDocument.load(inputFile).use { doc ->
+            PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
                 if (pageIndex !in 0 until doc.numberOfPages) return@use lines
                 val page = doc.getPage(pageIndex)
                 val mediaBox = page.mediaBox ?: PDRectangle.A4
@@ -957,7 +973,7 @@ class PdfEditFormEngine {
             return 0
         }
         val byPage = edits.groupBy { it.pageIndex }
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             var applied = 0
             for ((pageIndex, pageEdits) in byPage) {
                 if (pageIndex !in 0 until doc.numberOfPages) continue
@@ -974,9 +990,7 @@ class PdfEditFormEngine {
                     edit to PDRectangle(x, y, w, h)
                 }
 
-                for ((_, rect) in rects) {
-                    stripTextInRect(doc, page, rect)
-                }
+                stripTextInRects(doc, page, rects.map { it.second })
 
                 // Draw optional background patch + styled replacement text preserving the rest of the page
                 PDPageContentStream(
@@ -1072,7 +1086,7 @@ class PdfEditFormEngine {
     ): Int {
         require(findText.isNotEmpty()) { "Search text cannot be empty" }
         var matchCount = 0
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val stripper = PDFTextStripper()
             val fullText = stripper.getText(doc)
             matchCount = Regex.escape(findText).toRegex().findAll(fullText).count()
@@ -1108,7 +1122,7 @@ class PdfEditFormEngine {
     )
 
     fun readMetadata(inputFile: File): PdfMetadataInfo {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val info = doc.documentInformation
             return PdfMetadataInfo(
                 title = info.title.orEmpty(),
@@ -1132,7 +1146,7 @@ class PdfEditFormEngine {
         clearAll: Boolean,
         outputFile: File
     ) {
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             if (clearAll) {
                 val emptyInfo = com.tom_roush.pdfbox.pdmodel.PDDocumentInformation()
                 doc.documentInformation = emptyInfo

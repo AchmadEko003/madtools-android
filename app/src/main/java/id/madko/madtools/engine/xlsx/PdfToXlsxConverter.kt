@@ -16,6 +16,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImage
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import id.madko.madtools.engine.PdfToExcelMode
+import id.madko.madtools.engine.pdfMemorySetting
 import id.madko.madtools.engine.docx.DocxFontCategory
 import id.madko.madtools.engine.docx.DocxFontRegistry
 import java.io.File
@@ -556,7 +557,7 @@ class PdfToXlsxConverter {
         outputXlsx: File,
         mode: PdfToExcelMode = PdfToExcelMode.WITH_TEXT
     ): Int {
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             val styleRegistry = DynamicStyleRegistry()
             val pageSheets = mutableListOf<Pair<String, List<List<StyledCellOutput>>>>()
             var totalRows = 0

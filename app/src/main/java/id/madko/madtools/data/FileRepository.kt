@@ -199,6 +199,15 @@ class FileRepository(private val context: Context) {
     fun createTempFile(prefix: String, suffix: String): File =
         File(workCacheDir, "${prefix}_${System.currentTimeMillis()}$suffix")
 
+    suspend fun cleanupStaleWorkCache(maxAgeMs: Long = 60L * 60L * 1000L) = withContext(Dispatchers.IO) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        workCacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.lastModified() < cutoff) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
     suspend fun saveToDocumentsMadTools(
         sourceFile: File,
         desiredFileName: String,

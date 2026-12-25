@@ -325,7 +325,7 @@ class OfficeConverterEngine(
     // --- Helpers ---
 
     private fun extractPdfPageTexts(pdfFile: File): List<String> {
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             val stripper = PDFTextStripper()
             return (1..doc.numberOfPages).map { p ->
                 stripper.startPage = p

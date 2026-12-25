@@ -76,6 +76,7 @@ class XlsxToPdfRenderer {
 
         val padX = 3.5f
         val padY = 2.5f
+        val wrappedCellCache = HashMap<Pair<Int, Int>, List<String>>()
         val rowHeights = FloatArray(sheet.rowCount) { r ->
             var h = sheet.rowHeightsPt[r] ?: 16f
             for (c in 0 until sheet.colCount) {
@@ -88,6 +89,7 @@ class XlsxToPdfRenderer {
                 val fontSize = (cell.style.font.sizePt * fontScale).coerceIn(6f, 48f)
                 val pdfFont = fonts.getFont(cell.style.font.category, cell.style.font.bold, cell.style.font.italic)
                 val lines = wrapCellText(cell.text, pdfFont, fontSize, cellW, cell.style.wrapText || cell.text.contains('\n'), fonts)
+                wrappedCellCache[r to c] = lines
                 val neededH = lines.size * (fontSize * 1.25f) + padY * 2
                 if (neededH > h) h = neededH
             }
@@ -154,7 +156,7 @@ class XlsxToPdfRenderer {
                     val fontSize = (style.font.sizePt * fontScale).coerceIn(6f, 48f)
                     val pdfFont = fonts.getFont(style.font.category, style.font.bold, style.font.italic)
                     val innerW = (w - padX * 2).coerceAtLeast(4f)
-                    val lines = wrapCellText(
+                    val lines = wrappedCellCache[r to c] ?: wrapCellText(
                         cell.text,
                         pdfFont,
                         fontSize,
@@ -178,9 +180,8 @@ class XlsxToPdfRenderer {
 
                     var lineTopY = topY - padY - vOffset
                     for (line in lines) {
-                        val safe = fonts.sanitizeForFont(pdfFont, line)
-                        if (safe.isNotEmpty()) {
-                            val textW = fonts.measureWidth(pdfFont, safe, fontSize)
+                        if (line.isNotEmpty()) {
+                            val textW = fonts.measureSanitizedWidth(pdfFont, line, fontSize)
                             val tx = when (effAlign) {
                                 DocxAlign.CENTER -> x + padX + ((innerW - textW) / 2f).coerceAtLeast(0f)
                                 DocxAlign.RIGHT -> x + padX + (innerW - textW).coerceAtLeast(0f)
@@ -191,7 +192,7 @@ class XlsxToPdfRenderer {
                             cs.beginText()
                             cs.setFont(pdfFont, fontSize)
                             cs.newLineAtOffset(tx, baselineY)
-                            cs.showText(safe)
+                            cs.showText(line)
                             cs.endText()
 
                             if (style.font.underline) {
@@ -218,26 +219,29 @@ class XlsxToPdfRenderer {
             }
         }
 
-        drawSheetHeaderTitle()
+        try {
+            drawSheetHeaderTitle()
 
-        for (r in 0 until sheet.rowCount) {
-            val rowH = rowHeights[r]
-            if (cursorY - rowH < margin && cursorY < pageRect.height - margin - 20f) {
-                cs.close()
-                page = PDPage(pageRect)
-                doc.addPage(page)
-                cs = PDPageContentStream(doc, page)
-                cursorY = pageRect.height - margin
-                drawSheetHeaderTitle()
-                if (repeatHeaderRow && r > 0) {
-                    drawRow(0, cursorY)
-                    cursorY -= rowHeights[0]
+            for (r in 0 until sheet.rowCount) {
+                val rowH = rowHeights[r]
+                if (cursorY - rowH < margin && cursorY < pageRect.height - margin - 20f) {
+                    cs.close()
+                    page = PDPage(pageRect)
+                    doc.addPage(page)
+                    cs = PDPageContentStream(doc, page)
+                    cursorY = pageRect.height - margin
+                    drawSheetHeaderTitle()
+                    if (repeatHeaderRow && r > 0) {
+                        drawRow(0, cursorY)
+                        cursorY -= rowHeights[0]
+                    }
                 }
+                drawRow(r, cursorY)
+                cursorY -= rowH
             }
-            drawRow(r, cursorY)
-            cursorY -= rowH
+        } finally {
+            runCatching { cs.close() }
         }
-        cs.close()
     }
 
     private fun drawSide(
@@ -278,7 +282,8 @@ class XlsxToPdfRenderer {
         allowWrap: Boolean,
         fonts: DocxFontRegistry
     ): List<String> {
-        val rawLines = text.split('\n')
+        val safeText = fonts.sanitizeForFont(font, text)
+        val rawLines = safeText.split('\n')
         if (!allowWrap) return rawLines
         val out = mutableListOf<String>()
         for (raw in rawLines) {
@@ -286,7 +291,7 @@ class XlsxToPdfRenderer {
             var cur = StringBuilder()
             for (word in words) {
                 val cand = if (cur.isEmpty()) word else "$cur $word"
-                if (fonts.measureWidth(font, cand, fontSize) > maxWidth && cur.isNotEmpty()) {
+                if (fonts.measureSanitizedWidth(font, cand, fontSize) > maxWidth && cur.isNotEmpty()) {
                     out.add(cur.toString())
                     cur = StringBuilder(word)
                 } else {

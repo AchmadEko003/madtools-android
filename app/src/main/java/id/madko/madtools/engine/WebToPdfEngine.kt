@@ -11,6 +11,7 @@ import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -36,7 +37,9 @@ class WebToPdfEngine(private val context: Context) {
 
         if (!rendered) {
             // Clean offline fallback via Jsoup + PDFBox
-            fallbackTextPdf(Jsoup.parse(html).text(), paperSize, outputPdf)
+            withContext(Dispatchers.IO) {
+                fallbackTextPdf(Jsoup.parse(html).text(), paperSize, outputPdf)
+            }
         }
     }
 
@@ -44,57 +47,74 @@ class WebToPdfEngine(private val context: Context) {
         html: String,
         paperSize: PaperSize,
         outputPdf: File
-    ): Boolean = withContext(Dispatchers.Main) {
-        runCatching {
-            val pageW = paperSize.widthPt.roundToInt()
-            val pageH = paperSize.heightPt.roundToInt()
+    ): Boolean {
+        var webView: WebView? = null
+        var pdfDoc: PdfDocument? = null
+        return try {
+            withContext(Dispatchers.Main) {
+                val pageW = paperSize.widthPt.roundToInt()
+                val pageH = paperSize.heightPt.roundToInt()
 
-            val webView = WebView(context).apply {
-                settings.javaScriptEnabled = false
-                settings.allowFileAccess = false
-                settings.blockNetworkLoads = true
-            }
+                val wv = WebView(context).apply {
+                    settings.javaScriptEnabled = false
+                    settings.allowFileAccess = false
+                    settings.blockNetworkLoads = true
+                }
+                webView = wv
 
-            val loaded = suspendCancellableCoroutine { cont ->
-                webView.webViewClient = object : WebViewClient() {
-                    override fun onPageFinished(view: WebView?, url: String?) {
-                        if (cont.isActive) cont.resume(true)
+                val loaded = suspendCancellableCoroutine { cont ->
+                    cont.invokeOnCancellation {
+                        wv.stopLoading()
+                    }
+                    wv.webViewClient = object : WebViewClient() {
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            if (cont.isActive) cont.resume(true)
+                        }
+                    }
+                    wv.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                }
+                if (!loaded) return@withContext false
+
+                wv.measure(
+                    View.MeasureSpec.makeMeasureSpec(pageW, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+                )
+                val contentH = max(pageH, wv.measuredHeight)
+                wv.layout(0, 0, pageW, contentH)
+
+                val pageCount = max(1, ceil(contentH.toFloat() / pageH.toFloat()).toInt())
+                val doc = PdfDocument()
+                pdfDoc = doc
+                for (i in 0 until pageCount) {
+                    val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create()
+                    val page = doc.startPage(pageInfo)
+                    page.canvas.save()
+                    page.canvas.translate(0f, -(i * pageH).toFloat())
+                    wv.draw(page.canvas)
+                    page.canvas.restore()
+                    doc.finishPage(page)
+                }
+                withContext(Dispatchers.IO) {
+                    FileOutputStream(outputPdf).use { fos ->
+                        doc.writeTo(fos)
                     }
                 }
-                webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                true
             }
-            if (!loaded) {
-                webView.destroy()
-                return@withContext false
-            }
-
-            webView.measure(
-                View.MeasureSpec.makeMeasureSpec(pageW, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
-            )
-            val contentH = max(pageH, webView.measuredHeight)
-            webView.layout(0, 0, pageW, contentH)
-
-            val pageCount = max(1, ceil(contentH.toFloat() / pageH.toFloat()).toInt())
-            val pdfDoc = PdfDocument()
-            for (i in 0 until pageCount) {
-                val pageInfo = PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create()
-                val page = pdfDoc.startPage(pageInfo)
-                page.canvas.save()
-                page.canvas.translate(0f, -(i * pageH).toFloat())
-                webView.draw(page.canvas)
-                page.canvas.restore()
-                pdfDoc.finishPage(page)
-            }
-            withContext(Dispatchers.IO) {
-                FileOutputStream(outputPdf).use { fos ->
-                    pdfDoc.writeTo(fos)
+        } catch (_: Exception) {
+            false
+        } finally {
+            withContext(NonCancellable + Dispatchers.Main) {
+                runCatching { pdfDoc?.close() }
+                webView?.let { wv ->
+                    runCatching {
+                        wv.stopLoading()
+                        wv.webViewClient = WebViewClient()
+                        wv.destroy()
+                    }
                 }
             }
-            pdfDoc.close()
-            webView.destroy()
-            true
-        }.getOrDefault(false)
+        }
     }
 
     private fun fallbackTextPdf(text: String, paperSize: PaperSize, outputPdf: File) {

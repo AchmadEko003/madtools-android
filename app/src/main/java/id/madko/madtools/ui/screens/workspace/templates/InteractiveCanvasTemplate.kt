@@ -53,6 +53,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,9 +96,12 @@ fun InteractiveCanvasTemplate(
     options: ToolOptions,
     previewRepository: PdfPreviewRepository,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
+    onUpdateOptionsTransient: ((ToolOptions) -> ToolOptions) -> Unit = onUpdateOptions,
+    onCommitOptionsHistory: (ToolOptions) -> Unit = {},
     onOpenFormSheet: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
+    val latestOptions by rememberUpdatedState(options)
     val doc = files.firstOrNull() ?: return
     val maxPages = doc.pageCount.coerceAtLeast(1)
     val navBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -256,7 +260,7 @@ fun InteractiveCanvasTemplate(
                         val cornerReachPx = with(density) { 7.dp.toPx() }
 
                         fun applyCornerResize(xDir: Int, yDir: Int, dragAmount: Offset) {
-                            onUpdateOptions { opt ->
+                            onUpdateOptionsTransient { opt ->
                                 val b = opt.overlayBox
                                 val right = b.left + b.width
                                 val bottom = b.top + b.height
@@ -331,9 +335,20 @@ fun InteractiveCanvasTemplate(
                                         RoundedCornerShape(4.dp)
                                     )
                                     .pointerInput(canvasW, canvasH) {
-                                        detectDragGestures { change, dragAmount ->
+                                        var startSnapshot: ToolOptions? = null
+                                        detectDragGestures(
+                                            onDragStart = { startSnapshot = latestOptions },
+                                            onDragEnd = {
+                                                startSnapshot?.let(onCommitOptionsHistory)
+                                                startSnapshot = null
+                                            },
+                                            onDragCancel = {
+                                                startSnapshot?.let(onCommitOptionsHistory)
+                                                startSnapshot = null
+                                            }
+                                        ) { change, dragAmount ->
                                             change.consume()
-                                            onUpdateOptions { opt ->
+                                            onUpdateOptionsTransient { opt ->
                                                 val b = opt.overlayBox
                                                 val nextLeft = (b.left + dragAmount.x / canvasW).coerceIn(0f, 1f - b.width)
                                                 val nextTop = (b.top + dragAmount.y / canvasH).coerceIn(0f, 1f - b.height)
@@ -438,14 +453,24 @@ fun InteractiveCanvasTemplate(
                                         modifier = Modifier
                                             .size(24.dp)
                                             .pointerInput(boxHPx) {
+                                                var startSnapshot: ToolOptions? = null
                                                 detectDragGestures(
                                                     onDragStart = {
+                                                        startSnapshot = latestOptions
                                                         isRotating = true
-                                                        rawRotation = options.signatureRotation
+                                                        rawRotation = latestOptions.signatureRotation
                                                         lastSnappedAngle = null
                                                     },
-                                                    onDragEnd = { isRotating = false },
-                                                    onDragCancel = { isRotating = false },
+                                                    onDragEnd = {
+                                                        isRotating = false
+                                                        startSnapshot?.let(onCommitOptionsHistory)
+                                                        startSnapshot = null
+                                                    },
+                                                    onDragCancel = {
+                                                        isRotating = false
+                                                        startSnapshot?.let(onCommitOptionsHistory)
+                                                        startSnapshot = null
+                                                    },
                                                     onDrag = { change, dragAmount ->
                                                         change.consume()
                                                         val r = (boxHPx / 2f + stemOffsetPx).coerceAtLeast(40f)
@@ -462,7 +487,7 @@ fun InteractiveCanvasTemplate(
                                                         }
                                                         lastSnappedAngle = snapTarget
                                                         val finalRot = snapTarget ?: rawRotation
-                                                        onUpdateOptions { it.copy(signatureRotation = finalRot) }
+                                                        onUpdateOptionsTransient { it.copy(signatureRotation = finalRot) }
                                                     }
                                                 )
                                             }
@@ -502,7 +527,18 @@ fun InteractiveCanvasTemplate(
                                         }
                                         .size(24.dp)
                                         .pointerInput(canvasW, canvasH, xDir, yDir) {
-                                            detectDragGestures { change, dragAmount ->
+                                            var startSnapshot: ToolOptions? = null
+                                            detectDragGestures(
+                                                onDragStart = { startSnapshot = latestOptions },
+                                                onDragEnd = {
+                                                    startSnapshot?.let(onCommitOptionsHistory)
+                                                    startSnapshot = null
+                                                },
+                                                onDragCancel = {
+                                                    startSnapshot?.let(onCommitOptionsHistory)
+                                                    startSnapshot = null
+                                                }
+                                            ) { change, dragAmount ->
                                                 change.consume()
                                                 applyCornerResize(xDir, yDir, dragAmount)
                                             }

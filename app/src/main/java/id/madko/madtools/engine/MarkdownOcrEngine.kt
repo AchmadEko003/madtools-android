@@ -18,7 +18,7 @@ import java.util.zip.ZipFile
 class MarkdownOcrEngine(private val context: Context) {
 
     fun pdfToMarkdown(pdfFile: File): String {
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             val stripper = PDFTextStripper()
             val sb = StringBuilder()
             for (p in 1..doc.numberOfPages) {
@@ -47,7 +47,11 @@ class MarkdownOcrEngine(private val context: Context) {
     suspend fun imageToMarkdown(imageFile: File): String {
         val image = InputImage.fromFilePath(context, Uri.fromFile(imageFile))
         val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val result = recognizer.process(image).await()
+        val result = try {
+            recognizer.process(image).await()
+        } finally {
+            recognizer.close()
+        }
         if (result.textBlocks.isEmpty()) return "_No text detected in image._"
         return result.textBlocks.joinToString("\n\n") { block ->
             block.lines.joinToString("\n") { it.text }

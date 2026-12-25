@@ -129,6 +129,8 @@ fun WorkspaceFormSheet(
     options: ToolOptions,
     pageCount: Int = 1,
     onUpdateOptions: ((ToolOptions) -> ToolOptions) -> Unit,
+    onUpdateOptionsTransient: ((ToolOptions) -> ToolOptions) -> Unit = onUpdateOptions,
+    onCommitOptionsHistory: (ToolOptions) -> Unit = {},
     onPickSignatureImage: () -> Unit = {},
     onPickWatermarkImage: () -> Unit = {},
     onDismiss: () -> Unit,
@@ -654,33 +656,57 @@ fun WorkspaceFormSheet(
                             }
                         }
 
+                        var scaleSnapshot by remember { mutableStateOf<ToolOptions?>(null) }
                         Text(
                             text = "Ukuran: ${(options.watermarkScale * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelMedium
                         )
                         Slider(
                             value = options.watermarkScale,
-                            onValueChange = { s -> onUpdateOptions { it.copy(watermarkScale = s) } },
+                            onValueChange = { s ->
+                                if (scaleSnapshot == null) scaleSnapshot = options
+                                onUpdateOptionsTransient { it.copy(watermarkScale = s) }
+                            },
+                            onValueChangeFinished = {
+                                scaleSnapshot?.let(onCommitOptionsHistory)
+                                scaleSnapshot = null
+                            },
                             valueRange = 0.4f..2.0f
                         )
 
+                        var rotSnapshot by remember { mutableStateOf<ToolOptions?>(null) }
                         Text(
                             text = "Rotasi: ${options.watermarkRotation.roundToInt()}°",
                             style = MaterialTheme.typography.labelMedium
                         )
                         Slider(
                             value = options.watermarkRotation,
-                            onValueChange = { deg -> onUpdateOptions { it.copy(watermarkRotation = deg) } },
+                            onValueChange = { deg ->
+                                if (rotSnapshot == null) rotSnapshot = options
+                                onUpdateOptionsTransient { it.copy(watermarkRotation = deg) }
+                            },
+                            onValueChangeFinished = {
+                                rotSnapshot?.let(onCommitOptionsHistory)
+                                rotSnapshot = null
+                            },
                             valueRange = 0f..360f
                         )
 
+                        var opacitySnapshot by remember { mutableStateOf<ToolOptions?>(null) }
                         Text(
                             text = "Transparansi: ${(options.watermarkOpacity * 100).roundToInt()}%",
                             style = MaterialTheme.typography.labelMedium
                         )
                         Slider(
                             value = options.watermarkOpacity,
-                            onValueChange = { a -> onUpdateOptions { it.copy(watermarkOpacity = a) } },
+                            onValueChange = { a ->
+                                if (opacitySnapshot == null) opacitySnapshot = options
+                                onUpdateOptionsTransient { it.copy(watermarkOpacity = a) }
+                            },
+                            onValueChangeFinished = {
+                                opacitySnapshot?.let(onCommitOptionsHistory)
+                                opacitySnapshot = null
+                            },
                             valueRange = 0.1f..0.85f
                         )
                     }
@@ -714,9 +740,17 @@ fun WorkspaceFormSheet(
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
+                        var fontSizeSnapshot by remember { mutableStateOf<ToolOptions?>(null) }
                         Slider(
                             value = options.formFieldFontSizePt.toFloat(),
-                            onValueChange = { v -> onUpdateOptions { it.copy(formFieldFontSizePt = v.roundToInt()) } },
+                            onValueChange = { v ->
+                                if (fontSizeSnapshot == null) fontSizeSnapshot = options
+                                onUpdateOptionsTransient { it.copy(formFieldFontSizePt = v.roundToInt()) }
+                            },
+                            onValueChangeFinished = {
+                                fontSizeSnapshot?.let(onCommitOptionsHistory)
+                                fontSizeSnapshot = null
+                            },
                             valueRange = 0f..36f
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

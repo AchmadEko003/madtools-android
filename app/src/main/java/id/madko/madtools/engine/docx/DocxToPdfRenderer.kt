@@ -8,6 +8,7 @@ import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import java.io.File
+import java.util.IdentityHashMap
 import kotlin.math.max
 
 class DocxToPdfRenderer {
@@ -77,9 +78,11 @@ class DocxToPdfRenderer {
     ) {
         val pages = mutableListOf<PDPage>()
         val imageCache = HashMap<String, PDImageXObject?>()
+        val paragraphLayoutCache = IdentityHashMap<DocxBlock.DocxParagraph, Pair<Float, List<VisualLine>>>()
         var currentPage: PDPage
         var cs: PDPageContentStream
         var cursorY: Float
+        private var closed = false
 
         init {
             currentPage = PDPage(PDRectangle(setup.widthPt, setup.heightPt))
@@ -109,7 +112,10 @@ class DocxToPdfRenderer {
         }
 
         fun close() {
-            cs.close()
+            if (!closed) {
+                closed = true
+                cs.close()
+            }
         }
     }
 
@@ -118,39 +124,42 @@ class DocxToPdfRenderer {
             val fonts = DocxFontRegistry(doc, context)
             val rc = RenderContext(doc, fonts, docx.pageSetup, docx.mediaBytes)
 
-            val blocks = docx.blocks
-            for (idx in blocks.indices) {
-                val block = blocks[idx]
-                when (block) {
-                    is DocxBlock.DocxPageBreak -> {
-                        rc.newPage()
-                    }
-                    is DocxBlock.DocxParagraph -> {
-                        val nextBlock = blocks.getOrNull(idx + 1)
-                        val keepLookahead = if (block.keepNext && nextBlock is DocxBlock.DocxParagraph) {
-                            val nextLines = layoutParagraph(nextBlock, docx.pageSetup.contentWidthPt, rc, pageNum = 1, numPages = 1)
-                            nextLines.take(2).sumOf { it.lineHeightPt.toDouble() }.toFloat()
-                        } else 0f
-                        renderParagraph(
-                            p = block,
-                            xLeft = docx.pageSetup.marginLeftPt,
-                            maxWidth = docx.pageSetup.contentWidthPt,
-                            rc = rc,
-                            extraKeepPt = keepLookahead
-                        )
-                    }
-                    is DocxBlock.DocxTable -> {
-                        renderTable(
-                            tbl = block,
-                            xLeft = docx.pageSetup.marginLeftPt,
-                            availableWidth = docx.pageSetup.contentWidthPt,
-                            rc = rc,
-                            allowPageBreak = true
-                        )
+            try {
+                val blocks = docx.blocks
+                for (idx in blocks.indices) {
+                    val block = blocks[idx]
+                    when (block) {
+                        is DocxBlock.DocxPageBreak -> {
+                            rc.newPage()
+                        }
+                        is DocxBlock.DocxParagraph -> {
+                            val nextBlock = blocks.getOrNull(idx + 1)
+                            val keepLookahead = if (block.keepNext && nextBlock is DocxBlock.DocxParagraph) {
+                                val nextLines = layoutParagraph(nextBlock, docx.pageSetup.contentWidthPt, rc, pageNum = 1, numPages = 1)
+                                nextLines.take(2).sumOf { it.lineHeightPt.toDouble() }.toFloat()
+                            } else 0f
+                            renderParagraph(
+                                p = block,
+                                xLeft = docx.pageSetup.marginLeftPt,
+                                maxWidth = docx.pageSetup.contentWidthPt,
+                                rc = rc,
+                                extraKeepPt = keepLookahead
+                            )
+                        }
+                        is DocxBlock.DocxTable -> {
+                            renderTable(
+                                tbl = block,
+                                xLeft = docx.pageSetup.marginLeftPt,
+                                availableWidth = docx.pageSetup.contentWidthPt,
+                                rc = rc,
+                                allowPageBreak = true
+                            )
+                        }
                     }
                 }
+            } finally {
+                runCatching { rc.close() }
             }
-            rc.close()
 
             // Second pass: headers & footers with real PAGE / NUMPAGES counts
             val totalPages = rc.pages.size
@@ -584,6 +593,13 @@ class DocxToPdfRenderer {
         pageNum: Int,
         numPages: Int
     ): List<VisualLine> {
+        val canCache = pageNum == 1 && numPages == 1
+        if (canCache) {
+            val cached = rc.paragraphLayoutCache[p]
+            if (cached != null && cached.first == maxWidth) {
+                return cached.second
+            }
+        }
         val tokens = mutableListOf<Any>() // LineItem or HARD_BREAK marker
         val hardBreakToken = Any()
 
@@ -626,7 +642,7 @@ class DocxToPdfRenderer {
                     val parts = tokenizeTextWithSpaces(safe)
                     for (part in parts) {
                         if (part.isBlank()) {
-                            val w = rc.fonts.measureWidth(font, part, effSize)
+                            val w = rc.fonts.measureSanitizedWidth(font, part, effSize)
                             tokens.add(
                                 LineItem.SpaceItem(
                                     text = part,
@@ -642,17 +658,17 @@ class DocxToPdfRenderer {
                                 )
                             )
                         } else {
-                            val w = rc.fonts.measureWidth(font, part, effSize)
+                            val w = rc.fonts.measureSanitizedWidth(font, part, effSize)
                             if (w > maxWidth && part.length > 1) {
                                 // Break long unbreakable word across lines
                                 var start = 0
                                 while (start < part.length) {
                                     var end = start + 1
-                                    while (end < part.length && rc.fonts.measureWidth(font, part.substring(start, end + 1), effSize) <= maxWidth) {
+                                    while (end < part.length && rc.fonts.measureSanitizedWidth(font, part.substring(start, end + 1), effSize) <= maxWidth) {
                                         end++
                                     }
                                     val chunk = part.substring(start, end)
-                                    val cw = rc.fonts.measureWidth(font, chunk, effSize)
+                                    val cw = rc.fonts.measureSanitizedWidth(font, chunk, effSize)
                                     tokens.add(
                                         LineItem.TextItem(
                                             text = chunk, font = font, fontSizePt = effSize,
@@ -779,6 +795,9 @@ class DocxToPdfRenderer {
         if (current.isNotEmpty()) {
             flushLine(hardBreak = true)
         }
+        if (canCache) {
+            rc.paragraphLayoutCache[p] = maxWidth to lines
+        }
         return lines
     }
 
@@ -840,13 +859,12 @@ class DocxToPdfRenderer {
                     if (item.highlightHex != null) {
                         drawFilledRect(cs, x, baselineY - item.descentPt, item.widthPt, item.ascentPt + item.descentPt, item.highlightHex)
                     }
-                    val safe = rc.fonts.sanitizeForFont(item.font, item.text)
-                    if (safe.isNotEmpty()) {
+                    if (item.text.isNotEmpty()) {
                         setNonStrokingHex(cs, item.colorHex)
                         cs.beginText()
                         cs.setFont(item.font, item.fontSizePt)
                         cs.newLineAtOffset(x, baselineY + item.yOffsetPt)
-                        cs.showText(safe)
+                        cs.showText(item.text)
                         cs.endText()
                     }
                     if (item.underline) {

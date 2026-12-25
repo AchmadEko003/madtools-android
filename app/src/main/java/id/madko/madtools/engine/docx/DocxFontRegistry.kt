@@ -5,6 +5,7 @@ import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.font.PDFont
 import com.tom_roush.pdfbox.pdmodel.font.PDType0Font
 import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import java.util.IdentityHashMap
 
 class DocxFontRegistry(
     private val doc: PDDocument,
@@ -17,7 +18,7 @@ class DocxFontRegistry(
     )
 
     private val cache = HashMap<FontKey, PDFont>()
-    private val encodableCache = HashMap<FontKey, HashMap<Char, Boolean>>()
+    private val encodableCache = IdentityHashMap<PDFont, HashMap<Char, Boolean>>()
 
     fun getFont(category: DocxFontCategory, bold: Boolean, italic: Boolean): PDFont {
         val key = FontKey(category, bold, italic)
@@ -103,8 +104,7 @@ class DocxFontRegistry(
                 i++
                 continue
             }
-            val s = ch.toString()
-            if (canEncode(font, s)) {
+            if (canEncodeChar(font, ch)) {
                 sb.append(ch)
             } else {
                 val fallback = mapUnsupportedChar(ch)
@@ -119,12 +119,22 @@ class DocxFontRegistry(
 
     fun measureWidth(font: PDFont, text: String, fontSizePt: Float): Float {
         if (text.isEmpty()) return 0f
-        val safe = sanitizeForFont(font, text)
-        if (safe.isEmpty()) return 0f
+        return measureSanitizedWidth(font, sanitizeForFont(font, text), fontSizePt)
+    }
+
+    fun measureSanitizedWidth(font: PDFont, safeText: String, fontSizePt: Float): Float {
+        if (safeText.isEmpty()) return 0f
         return runCatching {
-            font.getStringWidth(safe) / 1000f * fontSizePt
+            font.getStringWidth(safeText) / 1000f * fontSizePt
         }.getOrElse {
-            safe.length * fontSizePt * 0.5f
+            safeText.length * fontSizePt * 0.5f
+        }
+    }
+
+    private fun canEncodeChar(font: PDFont, ch: Char): Boolean {
+        val perFont = encodableCache.getOrPut(font) { HashMap(128) }
+        return perFont.getOrPut(ch) {
+            canEncode(font, ch.toString())
         }
     }
 

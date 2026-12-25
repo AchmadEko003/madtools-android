@@ -12,8 +12,11 @@ import com.tom_roush.pdfbox.pdmodel.graphics.form.PDFormXObject
 import com.tom_roush.pdfbox.pdmodel.graphics.image.JPEGFactory
 import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
+import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.FileOutputStream
+import java.io.RandomAccessFile
 import kotlin.math.max
 import kotlin.math.roundToInt
 
@@ -81,26 +84,36 @@ class PdfSecurityEngine {
                                 continue
                             }
                             if (bmp.hasAlpha()) {
+                                bmp.recycle()
                                 imageCache[key] = null
                                 continue
                             }
 
-                            val scaled = downscaleIfNeeded(bmp, maxDim)
-                            val jpegBytes = ByteArrayOutputStream().use { baos ->
-                                scaled.compress(Bitmap.CompressFormat.JPEG, qualityInt, baos)
-                                baos.toByteArray()
-                            }
+                            var scaled: Bitmap? = null
+                            val replacement = try {
+                                val target = downscaleIfNeeded(bmp, maxDim)
+                                scaled = target
+                                val jpegBytes = ByteArrayOutputStream().use { baos ->
+                                    target.compress(Bitmap.CompressFormat.JPEG, qualityInt, baos)
+                                    baos.toByteArray()
+                                }
 
-                            val isSmaller = origStreamLen <= 0L || jpegBytes.size.toLong() < origStreamLen
-                            val replacement = if (isSmaller) {
-                                runCatching {
-                                    JPEGFactory.createFromImage(doc, scaled, quality)
-                                }.getOrNull()
-                            } else {
-                                null
+                                val isSmaller = origStreamLen <= 0L || jpegBytes.size.toLong() < origStreamLen
+                                if (isSmaller) {
+                                    runCatching {
+                                        JPEGFactory.createFromStream(doc, ByteArrayInputStream(jpegBytes))
+                                    }.getOrNull()
+                                } else {
+                                    null
+                                }
+                            } finally {
+                                if (scaled != null && scaled !== bmp && !scaled.isRecycled) {
+                                    scaled.recycle()
+                                }
+                                if (!bmp.isRecycled) {
+                                    bmp.recycle()
+                                }
                             }
-
-                            if (scaled !== bmp) scaled.recycle()
                             imageCache[key] = replacement
                             if (replacement != null) {
                                 resources.put(name, replacement)
@@ -125,7 +138,7 @@ class PdfSecurityEngine {
 
     fun protectPdf(inputFile: File, password: String, outputFile: File) {
         require(password.isNotBlank()) { "Password cannot be empty" }
-        PDDocument.load(inputFile).use { doc ->
+        PDDocument.load(inputFile, pdfMemorySetting()).use { doc ->
             val ap = AccessPermission()
             val policy = StandardProtectionPolicy(password, password, ap).apply {
                 encryptionKeyLength = 256
@@ -137,7 +150,7 @@ class PdfSecurityEngine {
     }
 
     fun unlockPdf(inputFile: File, password: String, outputFile: File) {
-        PDDocument.load(inputFile, password).use { doc ->
+        PDDocument.load(inputFile, password, pdfMemorySetting()).use { doc ->
             doc.isAllSecurityToBeRemoved = true
             doc.save(outputFile)
         }
@@ -157,20 +170,35 @@ class PdfSecurityEngine {
         // 2. Patch leading garbage before %PDF- and/or missing %%EOF marker, then reload
         val patchedTemp = File.createTempFile("madtools_repair_", ".pdf", outputFile.parentFile)
         try {
-            val raw = inputFile.readBytes()
-            val headerIdx = findPdfHeaderOffset(raw)
-            val needsEof = !hasEofMarker(raw)
-            val patched = if (headerIdx > 0 || needsEof) {
-                val sliced = if (headerIdx > 0) raw.copyOfRange(headerIdx, raw.size) else raw
-                if (needsEof) {
-                    sliced + "\n%%EOF\n".toByteArray(Charsets.US_ASCII)
-                } else {
-                    sliced
+            val headerOffset = findPdfHeaderOffsetStreaming(inputFile)
+            val needsEof = !hasEofMarkerStreaming(inputFile)
+            val copyStart = if (headerOffset > 0L) headerOffset else 0L
+
+            inputFile.inputStream().buffered().use { input ->
+                if (copyStart > 0L) {
+                    var remaining = copyStart
+                    while (remaining > 0L) {
+                        val skipped = input.skip(remaining)
+                        if (skipped <= 0L) {
+                            if (input.read() < 0) break
+                            remaining--
+                        } else {
+                            remaining -= skipped
+                        }
+                    }
                 }
-            } else {
-                raw
+                FileOutputStream(patchedTemp).buffered().use { output ->
+                    val buffer = ByteArray(16 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                    }
+                    if (needsEof) {
+                        output.write("\n%%EOF\n".toByteArray(Charsets.US_ASCII))
+                    }
+                }
             }
-            patchedTemp.writeBytes(patched)
 
             // 2a. Try direct save of patched file
             val patchedDirect = runCatching {
@@ -178,7 +206,7 @@ class PdfSecurityEngine {
                     val pages = doc.numberOfPages
                     doc.save(outputFile)
                     val notes = buildList {
-                        if (headerIdx > 0) add("trimmed corrupted header")
+                        if (headerOffset > 0L) add("trimmed corrupted header")
                         if (needsEof) add("restored EOF")
                         add("rebuilt xref")
                     }.joinToString(", ")
@@ -208,31 +236,47 @@ class PdfSecurityEngine {
         }
     }
 
-    private fun findPdfHeaderOffset(bytes: ByteArray): Int {
+    private fun findPdfHeaderOffsetStreaming(file: File, maxScanBytes: Int = 65_536): Long {
         val marker = "%PDF-".toByteArray(Charsets.US_ASCII)
-        outer@ for (i in 0..bytes.size - marker.size) {
-            for (j in marker.indices) {
-                if (bytes[i + j] != marker[j]) continue@outer
+        val scanBuf = ByteArray(maxScanBytes)
+        val read = file.inputStream().use { ins ->
+            var total = 0
+            while (total < maxScanBytes) {
+                val n = ins.read(scanBuf, total, maxScanBytes - total)
+                if (n < 0) break
+                total += n
             }
-            return i
+            total
         }
-        return -1
+        outer@ for (i in 0..(read - marker.size)) {
+            for (j in marker.indices) {
+                if (scanBuf[i + j] != marker[j]) continue@outer
+            }
+            return i.toLong()
+        }
+        return -1L
     }
 
-    private fun hasEofMarker(bytes: ByteArray): Boolean {
-        val tailLen = minOf(bytes.size, 2048)
-        val tail = String(bytes, bytes.size - tailLen, tailLen, Charsets.ISO_8859_1)
-        return tail.contains("%%EOF")
+    private fun hasEofMarkerStreaming(file: File): Boolean {
+        val fileLen = file.length()
+        if (fileLen <= 0L) return false
+        val tailLen = minOf(fileLen, 2048L).toInt()
+        val tailBytes = ByteArray(tailLen)
+        RandomAccessFile(file, "r").use { raf ->
+            raf.seek(fileLen - tailLen)
+            raf.readFully(tailBytes)
+        }
+        return String(tailBytes, Charsets.ISO_8859_1).contains("%%EOF")
     }
 
     fun comparePdf(fileA: File, fileB: File): String {
         val pagesA: List<String>
         val pagesB: List<String>
 
-        PDDocument.load(fileA).use { docA ->
+        PDDocument.load(fileA, pdfMemorySetting()).use { docA ->
             pagesA = extractPagesText(docA)
         }
-        PDDocument.load(fileB).use { docB ->
+        PDDocument.load(fileB, pdfMemorySetting()).use { docB ->
             pagesB = extractPagesText(docB)
         }
 

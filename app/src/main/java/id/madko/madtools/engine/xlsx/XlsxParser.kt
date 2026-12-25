@@ -329,6 +329,7 @@ class XlsxParser {
 
         val cells = LinkedHashMap<Pair<Int, Int>, XlsxCell>()
         val rowHeights = HashMap<Int, Float>()
+        val numberFormatter = NumberFormatter()
         var maxRow = -1
         var maxCol = -1
 
@@ -363,7 +364,7 @@ class XlsxParser {
                         val num = rawV.toDoubleOrNull()
                         if (num != null) {
                             isNumeric = true
-                            formatNumber(num, style.numFmtId, style.numFmtCode)
+                            numberFormatter.format(num, style.numFmtId, style.numFmtCode)
                         } else rawV
                     }
                     else -> ""
@@ -461,28 +462,36 @@ class XlsxParser {
         } else null
     }
 
-    private fun formatNumber(num: Double, numFmtId: Int, fmtCode: String?): String {
-        val syms = DecimalFormatSymbols(Locale.US)
-        val code = fmtCode.orEmpty()
-        if (numFmtId == 9 || (code.contains("%") && !code.contains("."))) {
-            return "${(num * 100.0).roundToInt()}%"
-        }
-        if (numFmtId == 10 || code.contains("%")) {
-            return DecimalFormat("0.00%", syms).format(num)
-        }
-        if (numFmtId == 3 || numFmtId == 37 || numFmtId == 38 || (code.contains("#,##0") && !code.contains(".0"))) {
-            return DecimalFormat("#,##0", syms).format(num)
-        }
-        if (numFmtId == 4 || numFmtId == 39 || numFmtId == 40 || code.contains("#,##0.00")) {
-            return DecimalFormat("#,##0.00", syms).format(num)
-        }
-        if (numFmtId == 2) {
-            return DecimalFormat("0.00", syms).format(num)
-        }
-        return if (num % 1.0 == 0.0 && num in -1e12..1e12) {
-            num.toLong().toString()
-        } else {
-            DecimalFormat("0.####", syms).format(num)
+    private class NumberFormatter {
+        private val syms = DecimalFormatSymbols(Locale.US)
+        private val pctFormat = DecimalFormat("0.00%", syms)
+        private val intCommaFormat = DecimalFormat("#,##0", syms)
+        private val decCommaFormat = DecimalFormat("#,##0.00", syms)
+        private val twoDecFormat = DecimalFormat("0.00", syms)
+        private val generalDecFormat = DecimalFormat("0.####", syms)
+
+        fun format(num: Double, numFmtId: Int, fmtCode: String?): String {
+            val code = fmtCode.orEmpty()
+            if (numFmtId == 9 || (code.contains("%") && !code.contains("."))) {
+                return "${(num * 100.0).roundToInt()}%"
+            }
+            if (numFmtId == 10 || code.contains("%")) {
+                return pctFormat.format(num)
+            }
+            if (numFmtId == 3 || numFmtId == 37 || numFmtId == 38 || (code.contains("#,##0") && !code.contains(".0"))) {
+                return intCommaFormat.format(num)
+            }
+            if (numFmtId == 4 || numFmtId == 39 || numFmtId == 40 || code.contains("#,##0.00")) {
+                return decCommaFormat.format(num)
+            }
+            if (numFmtId == 2) {
+                return twoDecFormat.format(num)
+            }
+            return if (num % 1.0 == 0.0 && num in -1e12..1e12) {
+                num.toLong().toString()
+            } else {
+                generalDecFormat.format(num)
+            }
         }
     }
 

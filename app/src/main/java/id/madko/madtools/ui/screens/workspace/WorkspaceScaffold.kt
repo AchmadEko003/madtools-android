@@ -3,7 +3,9 @@ package id.madko.madtools.ui.screens.workspace
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -63,6 +65,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +98,9 @@ import id.madko.madtools.ui.screens.workspace.templates.FormTextTemplate
 import id.madko.madtools.ui.screens.workspace.templates.InteractiveCanvasTemplate
 import id.madko.madtools.ui.screens.workspace.templates.LayoutSettingsTemplate
 import id.madko.madtools.ui.screens.workspace.templates.PageGridTemplate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -115,6 +121,7 @@ fun WorkspaceScreen(
     val options by viewModel.options.collectAsStateWithLifecycle()
     val canUndo by viewModel.canUndo.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
 
     var showFormSheet by remember { mutableStateOf(false) }
     var showPaywallSheet by remember { mutableStateOf(false) }
@@ -141,20 +148,18 @@ fun WorkspaceScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
-            }.getOrNull()?.let { bmp ->
-                viewModel.updateOptions { opt ->
-                    val b = opt.overlayBox
-                    val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
-                    val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
-                    val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
-                    opt.copy(
-                        signatureBitmap = bmp,
-                        overlayBox = b.copy(top = clampedTop, height = fittedH)
-                    )
+            scope.launch {
+                decodeSampledBitmapFromUri(context, uri, maxDim = 1024)?.let { bmp ->
+                    viewModel.updateOptions { opt ->
+                        val b = opt.overlayBox
+                        val ratio = bmp.height.toFloat() / bmp.width.coerceAtLeast(1)
+                        val fittedH = (b.width * ratio * 0.707f).coerceIn(0.04f, 0.50f)
+                        val clampedTop = b.top.coerceIn(0f, 1f - fittedH)
+                        opt.copy(
+                            signatureBitmap = bmp,
+                            overlayBox = b.copy(top = clampedTop, height = fittedH)
+                        )
+                    }
                 }
             }
         }
@@ -164,16 +169,14 @@ fun WorkspaceScreen(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    BitmapFactory.decodeStream(stream)
-                }
-            }.getOrNull()?.let { bmp ->
-                viewModel.updateOptions {
-                    it.copy(
-                        watermarkBitmap = bmp,
-                        watermarkMode = WatermarkMode.IMAGE
-                    )
+            scope.launch {
+                decodeSampledBitmapFromUri(context, uri, maxDim = 1024)?.let { bmp ->
+                    viewModel.updateOptions {
+                        it.copy(
+                            watermarkBitmap = bmp,
+                            watermarkMode = WatermarkMode.IMAGE
+                        )
+                    }
                 }
             }
         }
@@ -331,7 +334,7 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions,
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) },
                                         onAddMoreFiles = { launchPicker(true) },
                                         onReorderFiles = viewModel::setFileOrder,
                                         onRemoveFileAt = viewModel::removeFileAt
@@ -341,7 +344,7 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) }
                                     )
 
                                     WorkspaceTemplate.INTERACTIVE_CANVAS -> InteractiveCanvasTemplate(
@@ -349,7 +352,11 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions,
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) },
+                                        onUpdateOptionsTransient = { transform ->
+                                            viewModel.updateOptions(recordHistory = false, transform = transform)
+                                        },
+                                        onCommitOptionsHistory = viewModel::commitHistorySnapshot,
                                         onOpenFormSheet = { showFormSheet = true }
                                     )
 
@@ -358,7 +365,7 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) }
                                     )
 
                                     WorkspaceTemplate.FORM_TEXT -> FormTextTemplate(
@@ -366,7 +373,7 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions,
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) },
                                         onOpenFormSheet = { showFormSheet = true }
                                     )
 
@@ -375,7 +382,7 @@ fun WorkspaceScreen(
                                         files = s.files,
                                         options = options,
                                         previewRepository = viewModel.previewRepository,
-                                        onUpdateOptions = viewModel::updateOptions,
+                                        onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) },
                                         onAddMoreFiles = { launchPicker(true) },
                                         onRemoveFileAt = viewModel::removeFileAt,
                                         onOpenFormSheet = { showFormSheet = true }
@@ -574,7 +581,11 @@ fun WorkspaceScreen(
                 toolId = toolId,
                 options = options,
                 pageCount = activePageCount,
-                onUpdateOptions = viewModel::updateOptions,
+                onUpdateOptions = { transform -> viewModel.updateOptions(transform = transform) },
+                onUpdateOptionsTransient = { transform ->
+                    viewModel.updateOptions(recordHistory = false, transform = transform)
+                },
+                onCommitOptionsHistory = viewModel::commitHistorySnapshot,
                 onPickSignatureImage = { signatureImagePicker.launch(arrayOf("image/*")) },
                 onPickWatermarkImage = { watermarkImagePicker.launch(arrayOf("image/*")) },
                 onDismiss = { showFormSheet = false },
@@ -813,4 +824,28 @@ private fun SuccessWorkspaceView(
             Text(stringResource(R.string.ws_retry))
         }
     }
+}
+
+private suspend fun decodeSampledBitmapFromUri(
+    context: Context,
+    uri: Uri,
+    maxDim: Int = 1024
+): Bitmap? = withContext(Dispatchers.IO) {
+    runCatching {
+        val resolver = context.contentResolver
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        }
+        if (boundsOpts.outWidth <= 0 || boundsOpts.outHeight <= 0) return@runCatching null
+
+        var sample = 1
+        while (boundsOpts.outWidth / sample > maxDim || boundsOpts.outHeight / sample > maxDim) {
+            sample *= 2
+        }
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        }
+    }.getOrNull()
 }

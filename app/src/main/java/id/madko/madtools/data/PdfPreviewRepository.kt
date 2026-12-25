@@ -1,16 +1,16 @@
 package id.madko.madtools.data
 
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Matrix
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import android.util.LruCache
 import id.madko.madtools.model.LocalFileItem
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.max
@@ -19,7 +19,11 @@ import kotlin.math.roundToInt
 
 class PdfPreviewRepository {
 
-    private val renderMutex = Mutex()
+    private val rendererLock = Any()
+    private var openPdfPath: String? = null
+    private var openPdfLastMod: Long = 0L
+    private var openPfd: ParcelFileDescriptor? = null
+    private var openRenderer: PdfRenderer? = null
 
     private val memoryCache: LruCache<String, Bitmap> by lazy {
         val maxKb = (Runtime.getRuntime().maxMemory() / 1024L).toInt()
@@ -34,22 +38,28 @@ class PdfPreviewRepository {
         pdfFile: File,
         pageIndex: Int,
         targetWidthPx: Int = 360,
-        cropWhitespace: Boolean = true
-    ): Bitmap? = withContext(Dispatchers.IO) {
-        val key = "${pdfFile.absolutePath}_${pdfFile.lastModified()}_${pageIndex}_${targetWidthPx}_$cropWhitespace"
-        memoryCache.get(key)?.let { cached ->
-            if (!cached.isRecycled) return@withContext cached
+        cropWhitespace: Boolean = true,
+        rotationDegrees: Float = 0f
+    ): Bitmap? {
+        val normalizedRotation = (((rotationDegrees % 360f) + 360f) % 360f).roundToInt()
+        val lastMod = pdfFile.lastModified()
+        val baseKey = "${pdfFile.absolutePath}_${lastMod}_${pageIndex}_${targetWidthPx}_$cropWhitespace"
+        val rotatedKey = if (normalizedRotation == 0) baseKey else "${baseKey}_rot$normalizedRotation"
+
+        memoryCache.get(rotatedKey)?.let { cached ->
+            if (!cached.isRecycled) return cached
         }
 
-        renderMutex.withLock {
-            memoryCache.get(key)?.let { cached ->
-                if (!cached.isRecycled) return@withLock cached
-            }
+        val baseBitmap = memoryCache.get(baseKey)?.takeIf { !it.isRecycled }
+            ?: withContext(Dispatchers.IO) {
+                synchronized(rendererLock) {
+                    memoryCache.get(baseKey)?.let { cached ->
+                        if (!cached.isRecycled) return@synchronized cached
+                    }
 
-            runCatching {
-                ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-                    PdfRenderer(pfd).use { renderer ->
-                        if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@use null
+                    runCatching {
+                        val renderer = getOrOpenRendererLocked(pdfFile, lastMod) ?: return@runCatching null
+                        if (pageIndex < 0 || pageIndex >= renderer.pageCount) return@runCatching null
                         renderer.openPage(pageIndex).use { page ->
                             val aspect = page.height.toFloat() / max(1, page.width).toFloat()
                             val width = targetWidthPx.coerceIn(120, 1440)
@@ -62,20 +72,65 @@ class PdfPreviewRepository {
                             } else {
                                 rawBitmap
                             }
-                            memoryCache.put(key, finalBitmap)
+                            memoryCache.put(baseKey, finalBitmap)
                             finalBitmap
                         }
+                    }.getOrElse {
+                        closeOpenRendererLocked()
+                        null
                     }
                 }
-            }.getOrNull()
+            } ?: return null
+
+        if (normalizedRotation == 0) return baseBitmap
+
+        return withContext(Dispatchers.Default) {
+            memoryCache.get(rotatedKey)?.let { cached ->
+                if (!cached.isRecycled) return@withContext cached
+            }
+            if (baseBitmap.isRecycled) return@withContext null
+            val matrix = Matrix().apply { postRotate(normalizedRotation.toFloat()) }
+            val rotated = runCatching {
+                Bitmap.createBitmap(baseBitmap, 0, 0, baseBitmap.width, baseBitmap.height, matrix, true)
+            }.getOrNull() ?: return@withContext baseBitmap
+            memoryCache.put(rotatedKey, rotated)
+            rotated
         }
+    }
+
+    private fun getOrOpenRendererLocked(pdfFile: File, lastMod: Long): PdfRenderer? {
+        val path = pdfFile.absolutePath
+        if (openRenderer != null && openPdfPath == path && openPdfLastMod == lastMod) {
+            return openRenderer
+        }
+        closeOpenRendererLocked()
+        val pfd = ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY)
+        return try {
+            val renderer = PdfRenderer(pfd)
+            openPdfPath = path
+            openPdfLastMod = lastMod
+            openPfd = pfd
+            openRenderer = renderer
+            renderer
+        } catch (e: Exception) {
+            runCatching { pfd.close() }
+            throw e
+        }
+    }
+
+    private fun closeOpenRendererLocked() {
+        runCatching { openRenderer?.close() }
+        runCatching { openPfd?.close() }
+        openRenderer = null
+        openPfd = null
+        openPdfPath = null
+        openPdfLastMod = 0L
     }
 
     private fun trimWhiteMargins(src: Bitmap): Bitmap {
         val w = src.width
         val h = src.height
-        val pixels = IntArray(w * h)
-        src.getPixels(pixels, 0, w, 0, 0, w, h)
+        val rowBuf = IntArray(w)
 
         var minX = w
         var minY = h
@@ -83,9 +138,9 @@ class PdfPreviewRepository {
         var maxY = -1
 
         for (y in 0 until h step 2) {
-            val rowOffset = y * w
+            src.getPixels(rowBuf, 0, w, 0, y, w, 1)
             for (x in 0 until w step 2) {
-                val c = pixels[rowOffset + x]
+                val c = rowBuf[x]
                 val r = Color.red(c)
                 val g = Color.green(c)
                 val b = Color.blue(c)
@@ -136,9 +191,9 @@ class PdfPreviewRepository {
             if (!cached.isRecycled) return@withContext cached
         }
 
-        renderMutex.withLock {
+        synchronized(rendererLock) {
             memoryCache.get(key)?.let { cached ->
-                if (!cached.isRecycled) return@withLock cached
+                if (!cached.isRecycled) return@synchronized cached
             }
 
             val bmp = if (isPdf) {
@@ -206,7 +261,20 @@ class PdfPreviewRepository {
         }
     }.getOrNull()
 
+    fun trimMemory(level: Int) {
+        @Suppress("DEPRECATION")
+        when {
+            level >= ComponentCallbacks2.TRIM_MEMORY_MODERATE ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN -> clearCache()
+            level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ->
+                memoryCache.trimToSize(memoryCache.maxSize() / 2)
+        }
+    }
+
     fun clearCache() {
         memoryCache.evictAll()
+        synchronized(rendererLock) {
+            closeOpenRendererLocked()
+        }
     }
 }

@@ -12,6 +12,7 @@ import com.tom_roush.pdfbox.pdmodel.graphics.image.PDImageXObject
 import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.tom_roush.pdfbox.text.TextPosition
 import id.madko.madtools.engine.PdfToWordMode
+import id.madko.madtools.engine.pdfMemorySetting
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -224,62 +225,70 @@ class PdfToDocxConverter {
     }
 
     private fun convertExactVisual(pdfFile: File, outputDocx: File): Int {
-        val pageImages = mutableListOf<Triple<String, ByteArray, Pair<Float, Float>>>()
+        val pageMeta = mutableListOf<Triple<String, Float, Float>>()
         var pageCount = 0
 
-        ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
-            PdfRenderer(pfd).use { renderer ->
-                pageCount = renderer.pageCount
-                for (i in 0 until pageCount) {
-                    renderer.openPage(i).use { page ->
-                        val pageWPt = page.width.toFloat().coerceAtLeast(144f)
-                        val pageHPt = page.height.toFloat().coerceAtLeast(144f)
-                        val maxDim = max(page.width, page.height).toFloat()
-                        val scale = min(2.0f, 2200f / maxDim).coerceAtLeast(0.5f)
-                        val bmpW = max(1, (page.width * scale).roundToInt())
-                        val bmpH = max(1, (page.height * scale).roundToInt())
+        ZipOutputStream(FileOutputStream(outputDocx)).use { zos ->
+            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    pageCount = renderer.pageCount
+                    val baos = ByteArrayOutputStream()
+                    for (i in 0 until pageCount) {
+                        renderer.openPage(i).use { page ->
+                            val pageWPt = page.width.toFloat().coerceAtLeast(144f)
+                            val pageHPt = page.height.toFloat().coerceAtLeast(144f)
+                            val maxDim = max(page.width, page.height).toFloat()
+                            val scale = min(2.0f, 2200f / maxDim).coerceAtLeast(0.5f)
+                            val bmpW = max(1, (page.width * scale).roundToInt())
+                            val bmpH = max(1, (page.height * scale).roundToInt())
 
-                        val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            val bmp = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                            try {
+                                bmp.eraseColor(Color.WHITE)
+                                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                                baos.reset()
+                                bmp.compress(Bitmap.CompressFormat.JPEG, 90, baos)
+                            } finally {
+                                if (!bmp.isRecycled) bmp.recycle()
+                            }
 
-                        val baos = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 90, baos)
-                        bmp.recycle()
-
-                        pageImages.add(Triple("page_${i + 1}.jpg", baos.toByteArray(), pageWPt to pageHPt))
+                            val name = "page_${i + 1}.jpg"
+                            zos.putNextEntry(ZipEntry("word/media/$name"))
+                            baos.writeTo(zos)
+                            zos.closeEntry()
+                            pageMeta.add(Triple(name, pageWPt, pageHPt))
+                        }
                     }
                 }
             }
-        }
 
-        val firstSize = pageImages.firstOrNull()?.third ?: (595.28f to 841.89f)
-        val pgWTwips = (firstSize.first * 20f).roundToInt()
-        val pgHTwips = (firstSize.second * 20f).roundToInt()
+            val firstSize = pageMeta.firstOrNull()?.let { it.second to it.third } ?: (595.28f to 841.89f)
+            val pgWTwips = (firstSize.first * 20f).roundToInt()
+            val pgHTwips = (firstSize.second * 20f).roundToInt()
 
-        val relsXml = StringBuilder()
-        relsXml.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
-        relsXml.append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
-        relsXml.append("""<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
+            val relsXml = StringBuilder()
+            relsXml.append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>""")
+            relsXml.append("""<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">""")
+            relsXml.append("""<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>""")
 
-        val bodyXml = StringBuilder()
-        pageImages.forEachIndexed { idx, (name, _, dims) ->
-            val rId = "rIdImg${idx + 1}"
-            relsXml.append("""<Relationship Id="$rId" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/$name"/>""")
-            if (idx > 0) {
-                bodyXml.append("""<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>""")
+            val bodyXml = StringBuilder()
+            pageMeta.forEachIndexed { idx, (name, wPt, hPt) ->
+                val rId = "rIdImg${idx + 1}"
+                relsXml.append("""<Relationship Id="$rId" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/$name"/>""")
+                if (idx > 0) {
+                    bodyXml.append("""<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr><w:r><w:br w:type="page"/></w:r></w:p>""")
+                }
+                val cx = (wPt * 12700f).roundToInt()
+                val cy = (hPt * 12700f).roundToInt()
+                bodyXml.append(
+                    """<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>""" +
+                        buildDrawingRunXml(rId, cx, cy, idx + 1, name) +
+                        "</w:p>"
+                )
             }
-            val cx = (dims.first * 12700f).roundToInt()
-            val cy = (dims.second * 12700f).roundToInt()
-            bodyXml.append(
-                """<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/></w:pPr>""" +
-                    buildDrawingRunXml(rId, cx, cy, idx + 1, name) +
-                    "</w:p>"
-            )
-        }
-        relsXml.append("</Relationships>")
+            relsXml.append("</Relationships>")
 
-        val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">
   <w:body>
     $bodyXml
@@ -290,23 +299,17 @@ class PdfToDocxConverter {
   </w:body>
 </w:document>"""
 
-        ZipOutputStream(FileOutputStream(outputDocx)).use { zos ->
             zos.putTextEntry("[Content_Types].xml", buildContentTypesXml(hasJpeg = true, hasPng = false))
             zos.putTextEntry("_rels/.rels", ROOT_RELS_XML)
             zos.putTextEntry("word/_rels/document.xml.rels", relsXml.toString())
             zos.putTextEntry("word/styles.xml", DEFAULT_STYLES_XML)
             zos.putTextEntry("word/document.xml", documentXml)
-            for ((name, bytes, _) in pageImages) {
-                zos.putNextEntry(ZipEntry("word/media/$name"))
-                zos.write(bytes)
-                zos.closeEntry()
-            }
         }
         return pageCount
     }
 
     private fun convertEditableLayout(pdfFile: File, outputDocx: File): Int {
-        PDDocument.load(pdfFile).use { doc ->
+        PDDocument.load(pdfFile, pdfMemorySetting()).use { doc ->
             val pageCount = doc.numberOfPages
             val firstBox = if (pageCount > 0) doc.getPage(0).mediaBox else null
             val pageWPt = firstBox?.width ?: 595.28f
@@ -637,32 +640,38 @@ class PdfToDocxConverter {
                     val h = xObj.height
                     if (w < 16 || h < 16) continue
 
-                    // Prefer lossless extraction via Android Bitmap when available
-                    val bmpExtracted = runCatching {
-                        val bmp = xObj.image ?: return@runCatching null
-                        val baos = ByteArrayOutputStream()
-                        bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
-                        create("png", "image/png", baos.toByteArray(), w, h)
-                    }.getOrNull()
-
-                    if (bmpExtracted != null) {
-                        out.add(bmpExtracted)
-                        continue
-                    }
-
-                    // Fallback: extract raw JPEG stream directly (works on JVM without Android Bitmap runtime)
-                    val isJpeg = runCatching {
+                    // Fast path: extract raw JPEG stream directly without decoding/re-encoding to PNG
+                    val isPlainJpeg = runCatching {
                         val filters = xObj.cosObject.getItem(COSName.FILTER)
-                        filters == COSName.DCT_DECODE || filters?.toString()?.contains("DCTDecode") == true
+                        val isJpeg = filters == COSName.DCT_DECODE || filters?.toString()?.contains("DCTDecode") == true
+                        val hasMask = xObj.softMask != null || xObj.cosObject.containsKey(COSName.MASK)
+                        isJpeg && !hasMask
                     }.getOrDefault(false)
 
-                    if (isJpeg) {
+                    if (isPlainJpeg) {
                         val rawJpeg = runCatching {
                             xObj.cosObject.createRawInputStream().use { it.readBytes() }
                         }.getOrNull()
                         if (rawJpeg != null && rawJpeg.isNotEmpty()) {
                             out.add(create("jpg", "image/jpeg", rawJpeg, w, h))
+                            continue
                         }
+                    }
+
+                    // Fallback: lossless extraction via Android Bitmap
+                    val bmpExtracted = runCatching {
+                        val bmp = xObj.image ?: return@runCatching null
+                        try {
+                            val baos = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, baos)
+                            create("png", "image/png", baos.toByteArray(), w, h)
+                        } finally {
+                            if (!bmp.isRecycled) bmp.recycle()
+                        }
+                    }.getOrNull()
+
+                    if (bmpExtracted != null) {
+                        out.add(bmpExtracted)
                     }
                 }
             }

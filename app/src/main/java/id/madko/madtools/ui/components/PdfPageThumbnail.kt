@@ -1,7 +1,6 @@
 package id.madko.madtools.ui.components
 
 import android.graphics.Bitmap
-import android.graphics.Matrix
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -38,6 +37,7 @@ fun PdfPageThumbnail(
     cropWhitespace: Boolean = true,
     onAspectRatio: ((Float) -> Unit)? = null
 ) {
+    val normalizedRotation = ((rotationDegrees % 360f) + 360f) % 360f
     var bitmap by remember(pdfFile.absolutePath, pageIndex, targetWidthPx, cropWhitespace) {
         mutableStateOf<Bitmap?>(null)
     }
@@ -45,26 +45,24 @@ fun PdfPageThumbnail(
         mutableStateOf(false)
     }
 
-    LaunchedEffect(pdfFile.absolutePath, pageIndex, targetWidthPx, cropWhitespace) {
-        loaded = false
-        bitmap = previewRepository.renderPage(pdfFile, pageIndex, targetWidthPx, cropWhitespace)
+    LaunchedEffect(pdfFile.absolutePath, pageIndex, targetWidthPx, cropWhitespace, normalizedRotation) {
+        if (bitmap == null) {
+            loaded = false
+        }
+        bitmap = previewRepository.renderPage(
+            pdfFile = pdfFile,
+            pageIndex = pageIndex,
+            targetWidthPx = targetWidthPx,
+            cropWhitespace = cropWhitespace,
+            rotationDegrees = normalizedRotation
+        )
         loaded = true
     }
 
-    val normalizedRotation = ((rotationDegrees % 360f) + 360f) % 360f
-    val displayBitmap = remember(bitmap, normalizedRotation) {
-        val src = bitmap
-        if (src == null || src.isRecycled) {
-            null
-        } else if (normalizedRotation == 0f) {
-            src
-        } else {
-            val matrix = Matrix().apply { postRotate(normalizedRotation) }
-            Bitmap.createBitmap(src, 0, 0, src.width, src.height, matrix, true)
-        }
-    }
+    val displayBitmap = bitmap?.takeIf { !it.isRecycled }
+    val imageBitmap = remember(displayBitmap) { displayBitmap?.asImageBitmap() }
 
-    val aspect = if (displayBitmap != null && !displayBitmap.isRecycled && displayBitmap.height > 0) {
+    val aspect = if (displayBitmap != null && displayBitmap.height > 0) {
         displayBitmap.width.toFloat() / displayBitmap.height.toFloat()
     } else {
         0.72f
@@ -81,9 +79,9 @@ fun PdfPageThumbnail(
             .background(Color.White),
         contentAlignment = Alignment.Center
     ) {
-        if (displayBitmap != null && !displayBitmap.isRecycled) {
+        if (imageBitmap != null) {
             Image(
-                bitmap = displayBitmap.asImageBitmap(),
+                bitmap = imageBitmap,
                 contentDescription = "Page ${pageIndex + 1}",
                 contentScale = ContentScale.FillWidth,
                 modifier = Modifier.fillMaxSize()

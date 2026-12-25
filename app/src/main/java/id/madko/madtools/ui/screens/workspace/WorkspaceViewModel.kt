@@ -2,6 +2,7 @@ package id.madko.madtools.ui.screens.workspace
 
 import android.net.Uri
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import id.madko.madtools.data.BillingRepository
 import id.madko.madtools.data.FileRepository
@@ -48,16 +49,31 @@ class WorkspaceViewModel(
     private val optionsHistory = mutableListOf<ToolOptions>()
     private var currentFiles: List<PickedDocument> = emptyList()
 
-    fun updateOptions(transform: (ToolOptions) -> ToolOptions) {
+    fun updateOptions(
+        recordHistory: Boolean = true,
+        transform: (ToolOptions) -> ToolOptions
+    ) {
         val prev = _options.value
         val next = transform(prev)
         if (next != prev) {
-            optionsHistory.add(prev)
+            if (recordHistory) {
+                optionsHistory.add(prev)
+                if (optionsHistory.size > 25) {
+                    optionsHistory.removeAt(0)
+                }
+                _canUndo.value = true
+            }
+            _options.value = next
+        }
+    }
+
+    fun commitHistorySnapshot(previous: ToolOptions) {
+        if (_options.value != previous) {
+            optionsHistory.add(previous)
             if (optionsHistory.size > 25) {
                 optionsHistory.removeAt(0)
             }
             _canUndo.value = true
-            _options.value = next
         }
     }
 
@@ -234,6 +250,35 @@ class WorkspaceViewModel(
             _state.value = WorkspaceState.Ready(currentFiles)
         } else {
             _state.value = WorkspaceState.Empty
+        }
+    }
+
+    override fun onCleared() {
+        optionsHistory.clear()
+        currentFiles = emptyList()
+        super.onCleared()
+    }
+
+    companion object {
+        fun factory(
+            toolId: ToolId,
+            fileRepository: FileRepository,
+            settingsRepository: SettingsRepository,
+            billingRepository: BillingRepository,
+            previewRepository: PdfPreviewRepository,
+            toolProcessor: ToolProcessor
+        ): ViewModelProvider.Factory = object : ViewModelProvider.Factory {
+            @Suppress("UNCHECKED_CAST")
+            override fun <T : ViewModel> create(modelClass: Class<T>): T {
+                return WorkspaceViewModel(
+                    toolId = toolId,
+                    fileRepository = fileRepository,
+                    settingsRepository = settingsRepository,
+                    billingRepository = billingRepository,
+                    previewRepository = previewRepository,
+                    toolProcessor = toolProcessor
+                ) as T
+            }
         }
     }
 }

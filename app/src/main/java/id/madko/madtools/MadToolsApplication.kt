@@ -7,6 +7,10 @@ import id.madko.madtools.data.FileRepository
 import id.madko.madtools.data.PdfPreviewRepository
 import id.madko.madtools.data.SettingsRepository
 import id.madko.madtools.engine.ToolProcessor
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppContainer(application: Application) {
     val settingsRepository = SettingsRepository(application)
@@ -20,9 +24,28 @@ class MadToolsApplication : Application() {
     lateinit var container: AppContainer
         private set
 
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun onCreate() {
         super.onCreate()
         PDFBoxResourceLoader.init(applicationContext)
         container = AppContainer(this)
+        appScope.launch {
+            container.fileRepository.cleanupStaleWorkCache()
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (::container.isInitialized) {
+            container.previewRepository.trimMemory(level)
+        }
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        if (::container.isInitialized) {
+            container.previewRepository.clearCache()
+        }
     }
 }

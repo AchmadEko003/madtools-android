@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -221,7 +222,8 @@ fun HomeScreen(
                 }
                 Spacer(modifier = Modifier.height(6.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    ToolCatalog.quickShortcuts.chunked(4).forEach { rowTools ->
+                    val shortcutRows = remember { ToolCatalog.quickShortcuts.chunked(4) }
+                    shortcutRows.forEach { rowTools ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -367,8 +369,10 @@ fun RecentFileRow(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                val dateText = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
-                    .format(Date(file.lastModifiedMillis))
+                val dateText = remember(file.lastModifiedMillis) {
+                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+                        .format(Date(file.lastModifiedMillis))
+                }
                 Text(
                     text = "${FileRepository.formatFileSize(file.sizeBytes)} • $dateText",
                     style = MaterialTheme.typography.bodySmall,
